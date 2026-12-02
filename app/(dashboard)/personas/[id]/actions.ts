@@ -507,3 +507,174 @@ export async function quitarLogroAction(personaId: string, logroId: number) {
 
   revalidarPersona(personaId)
 }
+
+export async function firmarAsistencia(
+  personaId: string,
+  claseId: number,
+  fechaClase: string,
+  asistio: boolean,
+  nota?: string
+) {
+  if (!isValidUUID(personaId)) {
+    throw new Error("No se pudo identificar a la persona.")
+  }
+  if (!Number.isInteger(claseId) || claseId < 1) {
+    throw new Error("Selecciona una clase válida.")
+  }
+  if (typeof fechaClase !== "string" || !esFechaLogroValida(fechaClase)) {
+    throw new Error("Indica una fecha válida para la clase.")
+  }
+  if (fechaClase > fechaClaveBogota(new Date())) {
+    throw new Error("La fecha de la clase no puede ser futura.")
+  }
+  if (typeof asistio !== "boolean") {
+    throw new Error("Indica si la persona asistió.")
+  }
+  if (nota !== undefined && typeof nota !== "string") {
+    throw new Error("La nota de asistencia no es válida.")
+  }
+
+  const currentUser = await getCurrentUserProfile()
+  if (!currentUser) {
+    throw new Error("Debes iniciar sesión para registrar asistencia.")
+  }
+  const roles = currentUser.profile.roles
+  const rolActivo = await getActiveRole(roles)
+  const esAdmin = rolActivo === "admin" && roles.includes("admin")
+  const esLider =
+    rolActivo === "lider_casa_reino" &&
+    roles.includes("lider_casa_reino") &&
+    !roles.includes("admin")
+  if (!esAdmin && !esLider) {
+    throw new Error("Solo el líder responsable o un administrador puede firmar asistencia.")
+  }
+
+  const supabase = await createClient()
+  const { data: persona, error: personaError } = await supabase
+    .from("personas")
+    .select("id, casa_reino_id, etapa_actual, liberada_at")
+    .eq("id", personaId)
+    .maybeSingle()
+
+  if (personaError) {
+    console.error("Error consultando persona para registrar asistencia:", personaError)
+    throw new Error("No se pudo consultar la persona.")
+  }
+  if (!persona) {
+    throw new Error("No se encontró la persona.")
+  }
+  if (persona.liberada_at) {
+    throw new Error("No se puede registrar asistencia para una persona liberada.")
+  }
+  if (normalizarEtapaAfirmador(persona.etapa_actual) !== 3) {
+    throw new Error("Las escuelas solo aplican en la Etapa 3.")
+  }
+  if (!persona.casa_reino_id) {
+    throw new Error("La persona aún no tiene una Casa del Reino.")
+  }
+
+  const { data: visita, error: visitaError } = await supabase
+    .from("visitas_casa_reino")
+    .select("id")
+    .eq("persona_id", personaId)
+    .eq("estado", "realizada")
+    .limit(1)
+    .maybeSingle()
+
+  if (visitaError) {
+    console.error("Error verificando visita para registrar asistencia:", visitaError)
+    throw new Error("No se pudo verificar la visita de la persona.")
+  }
+  if (!visita) {
+    throw new Error("La asistencia requiere una visita realizada.")
+  }
+
+  if (!esAdmin) {
+    const { data: casa, error: casaError } = await supabase
+      .from("casas_reino")
+      .select("lider_responsable_id")
+      .eq("id", persona.casa_reino_id)
+      .maybeSingle()
+
+    if (casaError) {
+      console.error("Error validando líder para registrar asistencia:", casaError)
+      throw new Error("No se pudo validar la Casa del Reino.")
+    }
+    if (casa?.lider_responsable_id !== currentUser.profile.id) {
+      throw new Error("Solo el líder responsable de la Casa del Reino puede firmar asistencia.")
+    }
+  }
+
+  const { data: clase, error: claseError } = await supabase
+    .from("escuela_clases")
+    .select("id")
+    .eq("id", claseId)
+    .maybeSingle()
+
+  if (claseError) {
+    console.error("Error verificando clase para registrar asistencia:", claseError)
+    throw new Error("No se pudo verificar la clase.")
+  }
+  if (!clase) {
+    throw new Error("La clase seleccionada no existe.")
+  }
+
+  const { error: saveError } = await supabase
+    .from("asistencia_clases")
+    .upsert(
+      {
+        persona_id: personaId,
+        clase_id: claseId,
+        fecha_clase: fechaClase,
+        asistio,
+        nota: nota?.trim() || null,
+        registrado_por: currentUser.profile.id,
+      },
+      { onConflict: "persona_id,clase_id" }
+    )
+
+  if (saveError) {
+    console.error("Error guardando asistencia de clase:", saveError)
+    throw new Error("No se pudo guardar la asistencia.")
+  }
+
+  revalidarPersona(personaId)
+  revalidatePath("/resumen-semanal")
+}
+
+export async function quitarFirmaAsistencia(
+  personaId: string,
+  claseId: number
+) {
+  if (!isValidUUID(personaId) || !Number.isInteger(claseId) || claseId < 1) {
+    throw new Error("No se pudo identificar la firma de asistencia.")
+  }
+
+  const currentUser = await getCurrentUserProfile()
+  if (
+    !currentUser?.profile.roles.includes("admin") ||
+    (await getActiveRole(currentUser.profile.roles)) !== "admin"
+  ) {
+    throw new Error("Solo un administrador puede quitar una firma de asistencia.")
+  }
+
+  const supabase = await createClient()
+  const { data: removed, error } = await supabase
+    .from("asistencia_clases")
+    .delete()
+    .eq("persona_id", personaId)
+    .eq("clase_id", claseId)
+    .select("id")
+    .maybeSingle()
+
+  if (error) {
+    console.error("Error quitando firma de asistencia:", error)
+    throw new Error("No se pudo quitar la firma de asistencia.")
+  }
+  if (!removed) {
+    throw new Error("La firma de asistencia no estaba registrada.")
+  }
+
+  revalidarPersona(personaId)
+  revalidatePath("/resumen-semanal")
+}

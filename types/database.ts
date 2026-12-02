@@ -171,6 +171,28 @@ export type PersonaLogro = {
   created_at: string
 }
 
+export type EscuelaTipo = "miembros" | "biblica"
+
+export type EscuelaClase = {
+  id: number
+  escuela: EscuelaTipo
+  ciclo: number | null
+  modulo: number | null
+  orden: number
+  titulo: string
+}
+
+export type AsistenciaClase = {
+  id: string
+  persona_id: string
+  clase_id: number
+  fecha_clase: string
+  asistio: boolean
+  nota: string | null
+  registrado_por: string | null
+  created_at: string
+}
+
 type AdminTable<Row, Insert, Update> = {
   Row: Row
   Insert: Insert
@@ -274,6 +296,21 @@ export type CasaReinoAdminDatabase = {
         Pick<PersonaLogro, "persona_id" | "logro_id" | "fecha_logro"> &
           Partial<Pick<PersonaLogro, "registrado_por" | "nota">>,
         Partial<Omit<PersonaLogro, "id" | "created_at">>
+      >
+      escuela_clases: AdminTable<
+        EscuelaClase,
+        Pick<EscuelaClase, "id" | "escuela" | "orden" | "titulo"> &
+          Partial<Pick<EscuelaClase, "ciclo" | "modulo">>,
+        Partial<Omit<EscuelaClase, "id">>
+      >
+      asistencia_clases: AdminTable<
+        AsistenciaClase,
+        Pick<
+          AsistenciaClase,
+          "persona_id" | "clase_id" | "fecha_clase" | "asistio"
+        > &
+          Partial<Pick<AsistenciaClase, "nota" | "registrado_por">>,
+        Partial<Omit<AsistenciaClase, "id" | "created_at">>
       >
     }
     Views: Record<string, never>

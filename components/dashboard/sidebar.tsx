@@ -30,6 +30,11 @@ const afirmadorItems: NavItem[] = [
     label: "Mis personas",
   },
   {
+    id: "resumen-semanal",
+    href: "/resumen-semanal",
+    label: "Resumen semanal",
+  },
+  {
     id: "numeros-invalidos",
     href: "/personas/numeros-invalidos",
     label: "Números inválidos",
@@ -106,6 +111,12 @@ const adminItems: NavItem[] = [
     href: "/admin/reportes",
     label: "Reportes",
     descripcion: "Análisis del proceso",
+  },
+  {
+    id: "admin-resumen-semanal",
+    href: "/resumen-semanal",
+    label: "Resumen semanal",
+    descripcion: "Asistencia y actividad pastoral",
   },
 ]
 

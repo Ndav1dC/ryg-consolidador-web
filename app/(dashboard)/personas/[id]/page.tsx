@@ -5,6 +5,8 @@ import { PersonDetailHeader } from "@/components/personas/person-detail-header"
 import { LlamadasAfirmacionCard } from "@/components/personas/llamadas-afirmacion-card"
 import { ProcesoAfirmador } from "@/components/personas/proceso-afirmador"
 import { LogrosCard } from "@/components/personas/logros-card"
+import { EscuelasCard } from "@/components/personas/escuelas-card"
+import { ResumenSemanalPersona } from "@/components/escuelas/resumen-semanal-persona"
 import { CuidadoPastoral } from "@/components/casas-reino/cuidado-pastoral"
 import {
   getPersonaById,
@@ -13,8 +15,13 @@ import {
 } from "@/lib/data/personas"
 import { getReportesCuidadoPastoral } from "@/lib/data/casa-reino"
 import { getLogrosDePersona } from "@/lib/data/logros"
+import {
+  getEscuelaFichaData,
+  getResumenSemanalEscuelas,
+} from "@/lib/data/escuelas"
 import { getContextoEtapaAfirmador } from "@/lib/data/etapas-afirmador"
 import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
+import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
 import {
   getActiveRole,
   getCurrentUserProfile,
@@ -113,8 +120,25 @@ export default async function PersonaDetailPage({ params }: Props) {
   const esAfirmador = rolActivo === "afirmador"
   const etapaRegistrada = Number(persona.etapa_actual) || 1
   const etapaAfirmador = normalizarEtapaAfirmador(persona.etapa_actual)
-  const logros =
-    etapaAfirmador === 3 ? await getLogrosDePersona(persona.id) : []
+  const [logros, escuelas] = await Promise.all([
+    etapaAfirmador === 3
+      ? getLogrosDePersona(persona.id)
+      : Promise.resolve([]),
+    etapaAfirmador === 3
+      ? getEscuelaFichaData(persona.id, rolActivo)
+      : Promise.resolve(null),
+  ])
+  const alcanceResumen = rolActivo === "afirmador" ? "afirmador" : "admin"
+  const resumenSemanal =
+    etapaAfirmador === 3 &&
+    escuelas &&
+    (esAfirmador || roles.includes("admin"))
+      ? await getResumenSemanalEscuelas(
+          undefined,
+          alcanceResumen,
+          persona.id
+        )
+      : null
   const contextoAfirmador =
     esAfirmador && !persona.liberada_at
       ? await getContextoEtapaAfirmador(persona.id)
@@ -227,6 +251,22 @@ export default async function PersonaDetailPage({ params }: Props) {
                   Cuidado pastoral
                 </a>
               ) : null}
+              {escuelas ? (
+                <a
+                  href="#escuelas"
+                  className="rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  Escuelas
+                </a>
+              ) : null}
+              {resumenSemanal ? (
+                <a
+                  href="#resumen-semanal"
+                  className="rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  Resumen semanal
+                </a>
+              ) : null}
             </nav>
           ) : null}
 
@@ -287,6 +327,30 @@ export default async function PersonaDetailPage({ params }: Props) {
                 roles.includes("lider_casa_reino")
               }
             />
+          ) : null}
+
+          {escuelas ? (
+            <div id="escuelas" className="scroll-mt-6">
+              <EscuelasCard
+                personaId={persona.id}
+                clases={escuelas.clases}
+                asistencias={escuelas.asistencias}
+                logrosConfirmados={logros.map((logro) => logro.id)}
+                fechaHoy={fechaClaveBogota(new Date())}
+                puedeFirmar={escuelas.puedeFirmar}
+                puedeQuitar={escuelas.puedeQuitar}
+              />
+            </div>
+          ) : null}
+
+          {resumenSemanal ? (
+            <div id="resumen-semanal" className="scroll-mt-6">
+              <ResumenSemanalPersona
+                resumen={resumenSemanal.personas[0] ?? null}
+                semanaInicio={resumenSemanal.semanaInicio}
+                semanaFin={resumenSemanal.semanaFin}
+              />
+            </div>
           ) : null}
 
           {etapaAfirmador === 3 &&
