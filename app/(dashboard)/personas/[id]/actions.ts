@@ -1,0 +1,276 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { createClient } from "@/lib/supabase/server"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
+import {
+  diasCalendarioBogota,
+  fechaClaveBogota,
+} from "@/lib/utils/agrupar-por-dia"
+
+type PersonaLlamadas = {
+  id: string
+  asignado_a_id: string | null
+  asignado_at: string | null
+  liberada_at: string | null
+  etapa_actual: number | null
+}
+
+const MOTIVOS_LIBERACION = [
+  "no_volvio_servicio_sin_contacto_amigo",
+  "numero_invalido",
+  "rechazo",
+  "otro",
+] as const
+
+function isValidUUID(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value
+  )
+}
+
+async function obtenerPersonaYValidarRol(personaId: string) {
+  if (!isValidUUID(personaId)) {
+    throw new Error("No se pudo identificar a la persona.")
+  }
+
+  const currentUser = await getCurrentUserProfile()
+
+  if (!currentUser) {
+    throw new Error("Debes iniciar sesión para gestionar llamadas.")
+  }
+
+  const roles = currentUser.profile.roles
+  const rolActivo = await getActiveRole(roles)
+  const esAdmin = roles.includes("admin")
+
+  if (!esAdmin && (rolActivo !== "afirmador" || !roles.includes("afirmador"))) {
+    throw new Error("Solo el afirmador asignado o un administrador puede gestionar llamadas.")
+  }
+
+  const supabase = await createClient()
+  const { data: persona, error } = await supabase
+    .from("personas")
+    .select("id, asignado_a_id, asignado_at, liberada_at, etapa_actual")
+    .eq("id", personaId)
+    .maybeSingle()
+
+  if (error) {
+    console.error("Error consultando persona para llamadas:", error)
+    throw new Error("No se pudo consultar la persona.")
+  }
+
+  if (!persona) {
+    throw new Error("No se encontró la persona.")
+  }
+
+  if (persona.liberada_at) {
+    throw new Error("La persona ya fue liberada.")
+  }
+
+  if (!esAdmin && persona.asignado_a_id !== currentUser.profile.id) {
+    throw new Error("Solo puedes gestionar llamadas de una persona asignada a ti.")
+  }
+
+  if (!persona.asignado_at) {
+    throw new Error("La persona no tiene fecha de asignación. Pide al administrador que la reasigne.")
+  }
+
+  return {
+    currentUser,
+    persona: {
+      ...(persona as PersonaLlamadas),
+      asignado_at: persona.asignado_at,
+    },
+    supabase,
+    esAdmin,
+  }
+}
+
+async function obtenerLlamadasDePersona(personaId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from("llamadas_afirmacion")
+    .select("id, realizada_at, contesto")
+    .eq("persona_id", personaId)
+
+  if (error) {
+    console.error("Error consultando llamadas existentes:", error)
+    throw new Error("No se pudieron verificar las llamadas existentes.")
+  }
+
+  return data ?? []
+}
+
+function validarVentanaDeLlamadas(asignadoAt: string, now: Date) {
+  const diferencia = diasCalendarioBogota(asignadoAt, now)
+  const dia = diferencia + 1
+
+  if (dia < 1 || dia > 3) {
+    throw new Error("El plazo de llamadas de tres días ya terminó.")
+  }
+
+  return { dia, fechaHoy: fechaClaveBogota(now) }
+}
+
+function revalidarPersona(personaId: string) {
+  revalidatePath(`/personas/${personaId}`)
+  revalidatePath("/personas")
+  revalidatePath("/personas/nuevos")
+  revalidatePath("/seguimientos")
+  revalidatePath("/seguimientos/nuevo")
+  revalidatePath("/admin/personas")
+  revalidatePath("/admin")
+  revalidatePath("/dashboard")
+}
+
+export async function registrarLlamadaAction(
+  personaId: string,
+  contesto: boolean,
+  notas: string
+) {
+  if (typeof contesto !== "boolean" || typeof notas !== "string") {
+    throw new Error("Indica si la persona contestó.")
+  }
+
+  const {
+    currentUser,
+    persona,
+    supabase,
+  } = await obtenerPersonaYValidarRol(personaId)
+  const now = new Date()
+  const { fechaHoy } = validarVentanaDeLlamadas(
+    persona.asignado_at,
+    now
+  )
+  const llamadas = await obtenerLlamadasDePersona(personaId)
+  const llamadasHoy = llamadas.filter(
+    (llamada) => fechaClaveBogota(llamada.realizada_at) === fechaHoy
+  )
+
+  if (llamadas.some((llamada) => llamada.contesto)) {
+    throw new Error("La persona ya contestó una llamada; no hacen falta más intentos.")
+  }
+
+  if (llamadasHoy.length >= 2) {
+    throw new Error("Ya registraste las dos llamadas permitidas para hoy.")
+  }
+
+  const nota = notas.trim()
+  if (nota.length > 2000) {
+    throw new Error("La nota no puede superar los 2000 caracteres.")
+  }
+
+  const { data: llamada, error: insertError } = await supabase
+    .from("llamadas_afirmacion")
+    .insert({
+      persona_id: personaId,
+      afirmador_id: currentUser.profile.id,
+      realizada_at: now.toISOString(),
+      contesto,
+      notas: nota || null,
+    })
+    .select("id, persona_id, afirmador_id, realizada_at, contesto, notas, created_at")
+    .single()
+
+  if (insertError || !llamada) {
+    console.error("Error registrando llamada:", insertError)
+    throw new Error("No se pudo registrar la llamada.")
+  }
+
+  const { error: personaError } = await supabase
+    .from("personas")
+    .update(
+      contesto
+        ? {
+            etapa_actual: Math.max(Number(persona.etapa_actual) || 1, 2),
+            estado_consolidacion: "activo",
+            proximo_paso: "Etapa 2 - Confirmar asistencia al culto",
+            ultima_gestion_fecha: fechaHoy,
+          }
+        : {
+            proximo_paso: "Etapa 1 - Reintentar llamada",
+            ultima_gestion_fecha: fechaHoy,
+          }
+    )
+    .eq("id", personaId)
+
+  if (personaError) {
+    console.error("Error actualizando etapa tras la llamada:", personaError)
+    revalidarPersona(personaId)
+    throw new Error("La llamada quedó registrada, pero no se pudo actualizar la etapa.")
+  }
+
+  revalidarPersona(personaId)
+  return llamada
+}
+
+export async function liberarPersonaAction(
+  personaId: string,
+  motivo: string,
+  detalleOtro: string
+) {
+  if (typeof motivo !== "string" || typeof detalleOtro !== "string") {
+    throw new Error("Indica un motivo válido para liberar a la persona.")
+  }
+
+  const motivoValido = MOTIVOS_LIBERACION.find(
+    (opcion) => opcion === motivo
+  )
+
+  if (!motivoValido) {
+    throw new Error("Selecciona un motivo válido para liberar a la persona.")
+  }
+
+  const {
+    currentUser,
+    persona,
+    supabase,
+  } = await obtenerPersonaYValidarRol(personaId)
+  const now = new Date()
+  const llamadas = await obtenerLlamadasDePersona(personaId)
+
+  if (llamadas.some((llamada) => llamada.contesto)) {
+    throw new Error("No puedes liberar a una persona que ya contestó.")
+  }
+
+  if (diasCalendarioBogota(persona.asignado_at, now) + 1 <= 3) {
+    throw new Error("Solo puedes liberar a la persona después de tres días.")
+  }
+
+  const motivoLabels: Record<typeof MOTIVOS_LIBERACION[number], string> = {
+    no_volvio_servicio_sin_contacto_amigo:
+      "No volvió al servicio y no se contactó a un amigo",
+    numero_invalido: "Número inválido",
+    rechazo: "Rechazó continuar",
+    otro: detalleOtro.trim(),
+  }
+  const motivoFinal = motivoLabels[motivoValido]
+
+  if (!motivoFinal) {
+    throw new Error("Especifica el motivo de liberación.")
+  }
+
+  if (motivoFinal.length > 500) {
+    throw new Error("El motivo no puede superar los 500 caracteres.")
+  }
+
+  const { error } = await supabase
+    .from("personas")
+    .update({
+      liberada_at: now.toISOString(),
+      motivo_liberacion: motivoFinal,
+      liberada_por: currentUser.profile.id,
+    })
+    .eq("id", personaId)
+
+  if (error) {
+    console.error("Error liberando persona:", error)
+    throw new Error("No se pudo liberar a la persona.")
+  }
+
+  revalidarPersona(personaId)
+}

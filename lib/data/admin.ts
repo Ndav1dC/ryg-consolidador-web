@@ -10,6 +10,7 @@ export type AdminSummary = {
   personasActivas: number
   personasConsolidadas: number
   personasSinAsignar: number
+  personasLiberadasEsteMes: number
   seguimientosPendientes: number
   casasReino: number
   usuariosActivos: number
@@ -22,6 +23,20 @@ export type AdminSummary = {
 
 function esAdministrador(rolActivo: string, roles: string[]) {
   return rolActivo === "admin" || roles.includes("admin")
+}
+
+function limitesMesBogota(fecha: Date) {
+  const partes = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(fecha)
+  const anio = Number(partes.find((parte) => parte.type === "year")?.value)
+  const mes = Number(partes.find((parte) => parte.type === "month")?.value)
+  const inicio = new Date(Date.UTC(anio, mes - 1, 1, 5))
+  const fin = new Date(Date.UTC(anio, mes, 1, 5))
+
+  return { inicio: inicio.toISOString(), fin: fin.toISOString() }
 }
 
 export async function getAdminSummary(): Promise<AdminSummary> {
@@ -39,6 +54,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     redirect("/dashboard")
   }
 
+  const mesActual = limitesMesBogota(new Date())
   const [
     personasResult,
     nuevasResult,
@@ -48,6 +64,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     seguimientosResult,
     casasResult,
     usuariosResult,
+    liberadasEsteMesResult,
   ] = await Promise.all([
     supabase
       .from("personas")
@@ -71,7 +88,8 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     supabase
       .from("personas")
       .select("id", { count: "exact", head: true })
-      .is("asignado_a_id", null),
+      .or("asignado_a_id.is.null,casa_reino_id.is.null")
+      .is("liberada_at", null),
 
     supabase
       .from("seguimientos")
@@ -87,6 +105,12 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     supabase
       .from("usuarios")
       .select("id", { count: "exact", head: true }),
+
+    supabase
+      .from("personas")
+      .select("id", { count: "exact", head: true })
+      .gte("liberada_at", mesActual.inicio)
+      .lt("liberada_at", mesActual.fin),
   ])
 
   const consultas = [
@@ -98,6 +122,10 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     { nombre: "seguimientos pendientes", resultado: seguimientosResult },
     { nombre: "Casas del Reino", resultado: casasResult },
     { nombre: "usuarios", resultado: usuariosResult },
+    {
+      nombre: "personas liberadas este mes",
+      resultado: liberadasEsteMesResult,
+    },
   ]
 
   const fallidas = consultas
@@ -149,6 +177,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     personasActivas: activasResult.count ?? 0,
     personasConsolidadas: consolidadasResult.count ?? 0,
     personasSinAsignar: sinAsignarResult.count ?? 0,
+    personasLiberadasEsteMes: liberadasEsteMesResult.count ?? 0,
     seguimientosPendientes: seguimientosResult.count ?? 0,
     casasReino: casasResult.count ?? 0,
     usuariosActivos: usuariosResult.count ?? 0,

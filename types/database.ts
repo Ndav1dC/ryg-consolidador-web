@@ -28,7 +28,11 @@ export type Persona = {
   ultima_gestion_fecha: string | null
   proximo_paso: string | null
   asignado_a_id: string | null
+  asignado_at: string | null
   casa_reino_id: string | null
+  liberada_at: string | null
+  motivo_liberacion: string | null
+  liberada_por: string | null
 }
 
 export type Seguimiento = {
@@ -67,6 +71,16 @@ export type CasaReino = {
   id: string
   nombre: string
   lider_responsable_id: string | null
+}
+
+export type LlamadaAfirmacion = {
+  id: string
+  persona_id: string
+  afirmador_id: string
+  realizada_at: string
+  contesto: boolean
+  notas: string | null
+  created_at: string
 }
 
 export type Casita = {

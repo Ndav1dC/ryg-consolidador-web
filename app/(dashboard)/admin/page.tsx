@@ -207,6 +207,14 @@ export default async function AdminPage() {
               href="/admin/personas?estado=consolidado"
               tone="emerald"
             />
+
+            <StatCard
+              label="Liberadas este mes"
+              value={summary.personasLiberadasEsteMes}
+              description="Personas liberadas en el mes de Bogotá"
+              href="/admin/personas?asignacion=liberadas"
+              tone="amber"
+            />
           </div>
         </section>
 

@@ -25,7 +25,11 @@ export type PersonaListItem = {
   proximo_paso: string | null
   created_at: string
   asignado_a_id: string | null
+  asignado_at: string | null
   casa_reino_id: string | null
+  liberada_at: string | null
+  motivo_liberacion: string | null
+  liberada_por: string | null
   numero_invalido: boolean | null
 }
 
@@ -52,6 +56,16 @@ export type PersonaNotaItem = {
   id: string
   persona_id: string
   nota: string
+  created_at: string
+}
+
+export type LlamadaAfirmacionItem = {
+  id: string
+  persona_id: string
+  afirmador_id: string
+  realizada_at: string
+  contesto: boolean
+  notas: string | null
   created_at: string
 }
 
@@ -99,7 +113,11 @@ const PERSONA_SELECT = `
   proximo_paso,
   created_at,
   asignado_a_id,
+  asignado_at,
   casa_reino_id,
+  liberada_at,
+  motivo_liberacion,
+  liberada_por,
   numero_invalido
 `
 
@@ -151,6 +169,8 @@ export async function getPersonas(
     .from("personas")
     .select(PERSONA_SELECT)
     .order("created_at", { ascending: false })
+
+  query = query.is("liberada_at", null)
 
   if (rolActivo === "lider_casa_reino") {
     const casasIds = await getCasasReinoIdsDeLider(userData.id)
@@ -215,6 +235,7 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
       .from("personas")
       .select(PERSONA_SELECT)
       .eq("asignado_a_id", userData.id)
+      .is("liberada_at", null)
       .eq("estado_consolidacion", "nuevo")
       .order("created_at", { ascending: false })
 
@@ -235,6 +256,7 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
       .from("personas")
       .select(PERSONA_SELECT)
       .in("casa_reino_id", casasIds)
+      .is("liberada_at", null)
       .gte("etapa_actual", 4)
       .order("created_at", { ascending: false })
 
@@ -254,6 +276,7 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
     .from("personas")
     .select(PERSONA_SELECT)
     .is("asignado_a_id", null)
+    .is("liberada_at", null)
     .eq("estado_consolidacion", "nuevo")
     .order("created_at", { ascending: false })
 
@@ -272,6 +295,13 @@ export async function getPersonaById(
     notFound()
   }
 
+  const currentUser = await getCurrentUserProfile()
+
+  if (!currentUser) {
+    redirect("/login")
+  }
+
+  const rolActivo = await getActiveRole(currentUser.profile.roles)
   const supabase = await createClient()
 
   const { data, error } = await supabase
@@ -281,6 +311,10 @@ export async function getPersonaById(
     .single()
 
   if (error || !data) {
+    notFound()
+  }
+
+  if (data.liberada_at && rolActivo !== "admin") {
     notFound()
   }
 
@@ -353,8 +387,30 @@ export async function getNotasByPersonaId(
   return (data ?? []) as PersonaNotaItem[]
 }
 
+export async function getLlamadasAfirmacionByPersonaId(
+  personaId: string
+): Promise<LlamadaAfirmacionItem[]> {
+  if (!personaId || personaId === "undefined" || !isValidUUID(personaId)) {
+    return []
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from("llamadas_afirmacion")
+    .select("id, persona_id, afirmador_id, realizada_at, contesto, notas, created_at")
+    .eq("persona_id", personaId)
+    .order("realizada_at", { ascending: false })
+
+  if (error) {
+    console.error("Error cargando llamadas de afirmación:", error)
+    throw new Error("No se pudieron cargar las llamadas.")
+  }
+
+  return (data ?? []) as LlamadaAfirmacionItem[]
+}
+
 export async function getTodasLasPersonasAdmin(
-  soloSinAsignar = false
+  filtro: "sin-asignar" | "liberadas" | null = null
 ): Promise<PersonaListItem[]> {
   const supabase = await createClient()
   const currentUser = await getCurrentUserProfile()
@@ -374,8 +430,14 @@ export async function getTodasLasPersonasAdmin(
     .select(PERSONA_SELECT)
     .order("created_at", { ascending: false })
 
-  if (soloSinAsignar) {
-    query = query.is("asignado_a_id", null)
+  if (filtro === "sin-asignar") {
+    query = query
+      .or("asignado_a_id.is.null,casa_reino_id.is.null")
+      .is("liberada_at", null)
+  } else if (filtro === "liberadas") {
+    query = query.not("liberada_at", "is", null)
+  } else {
+    query = query.is("liberada_at", null)
   }
 
   const { data, error } = await query

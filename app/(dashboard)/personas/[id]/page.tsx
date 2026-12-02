@@ -2,8 +2,10 @@ import { notFound } from "next/navigation"
 import Link from "next/link"
 import { Topbar } from "@/components/dashboard/topbar"
 import { PersonDetailHeader } from "@/components/personas/person-detail-header"
+import { LlamadasAfirmacionCard } from "@/components/personas/llamadas-afirmacion-card"
 import {
   getPersonaById,
+  getLlamadasAfirmacionByPersonaId,
   getSeguimientosByPersonaId,
 } from "@/lib/data/personas"
 import {
@@ -102,6 +104,9 @@ export default async function PersonaDetailPage({ params }: Props) {
 
   const esLiderCasa = rolActivo === "lider_casa_reino"
   const esAfirmador = rolActivo === "afirmador"
+  const llamadas = esAfirmador
+    ? await getLlamadasAfirmacionByPersonaId(id)
+    : []
 
   const etapaRegistrada = Number(persona.etapa_actual) || 1
 
@@ -169,6 +174,23 @@ export default async function PersonaDetailPage({ params }: Props) {
       <section className="px-4 py-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-6">
           <PersonDetailHeader persona={persona} />
+
+          {esAfirmador && !persona.liberada_at ? (
+            <LlamadasAfirmacionCard
+              personaId={persona.id}
+              asignadoAt={persona.asignado_at}
+              llamadas={llamadas}
+            />
+          ) : null}
+
+          {persona.liberada_at && roles.includes("admin") ? (
+            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <p className="font-semibold">Persona liberada</p>
+              <p className="mt-1">
+                {persona.motivo_liberacion || "Motivo no registrado"}
+              </p>
+            </section>
+          ) : null}
 
           <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
