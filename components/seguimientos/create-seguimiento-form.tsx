@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
 import { createSeguimientoAction } from "@/app/(dashboard)/seguimientos/nuevo/actions"
 import type { PersonaListItem } from "@/lib/data/personas"
 import { SubmitButton } from "./submit-button"
@@ -487,6 +488,93 @@ export function CreateSeguimientoForm({
           </p>
         ) : null}
       </div>
+    )
+  }
+
+  if (userRol === "afirmador") {
+    if (!selectedPersonaId) {
+      return (
+        <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
+          Abre una persona asignada para continuar su etapa activa.
+          <Link
+            href="/personas"
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-600 px-4 font-semibold text-white hover:bg-amber-700"
+          >
+            Ver mis personas
+          </Link>
+        </div>
+      )
+    }
+
+    if (etapaActual !== 3) {
+      return (
+        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
+          {etapaActual === 1
+            ? "Confirma la asignación desde la ficha de la persona para habilitar las llamadas."
+            : "Registra las llamadas desde la tarjeta de llamadas de la ficha."}
+          <Link
+            href={`/personas/${selectedPersonaId}`}
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-600 px-4 font-semibold text-white hover:bg-amber-700"
+          >
+            Volver a la ficha
+          </Link>
+        </div>
+      )
+    }
+
+    return (
+      <form action={createSeguimientoAction} className="space-y-6">
+        <input type="hidden" name="accion" value="crear_seguimiento" />
+        <input type="hidden" name="persona_id" value={selectedPersonaId} />
+        <input type="hidden" name="paso" value="3" />
+        <input type="hidden" name="tipo" value="acompanamiento" />
+
+        <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+          <div className="mb-5 rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3">
+            <p className="text-sm font-semibold text-stone-900">
+              Etapa 3: Acompañamiento
+            </p>
+            <p className="mt-1 text-sm text-stone-600">
+              Registra el seguimiento realizado esta semana.
+            </p>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="fecha">Fecha</FieldLabel>
+              <BaseInput
+                id="fecha"
+                name="fecha"
+                type="date"
+                defaultValue={today}
+                required
+              />
+            </div>
+            <div className="lg:col-span-2">
+              <FieldLabel htmlFor="observaciones">Acompañamiento realizado</FieldLabel>
+              <BaseTextarea
+                id="observaciones"
+                name="observaciones"
+                rows={5}
+                maxLength={300}
+                placeholder="Describe brevemente el acompañamiento..."
+              />
+            </div>
+          </div>
+        </section>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+          <Link
+            href={`/personas/${selectedPersonaId}`}
+            className="inline-flex min-h-11 items-center justify-center rounded-2xl border border-stone-200 px-4 font-medium text-stone-700 hover:bg-stone-100"
+          >
+            Cancelar
+          </Link>
+          <div className="sm:w-56">
+            <SubmitButton label="Guardar acompañamiento" />
+          </div>
+        </div>
+      </form>
     )
   }
 

@@ -91,3 +91,106 @@ export type Casita = {
   activa: boolean
   created_at: string
 }
+
+export type EstadoVisitaCasaReino =
+  | "pendiente"
+  | "realizada"
+  | "no_realizada"
+
+export type CausaNoVisita = "persona" | "lider"
+
+export type VisitaCasaReino = {
+  id: string
+  persona_id: string
+  casa_reino_id: string
+  lider_id: string
+  fecha_limite: string
+  plazo_extendido: boolean
+  estado: EstadoVisitaCasaReino
+  visitado_at: string | null
+  duracion_minutos: number | null
+  quien_visito: string | null
+  que_se_llevo: string | null
+  que_ocurrio: string | null
+  motivo_no_visita: string | null
+  causa_no_visita: CausaNoVisita | null
+  dias_extra_lider_hasta: string | null
+  created_at: string
+}
+
+export type EstadoReporteCuidadoPastoral = "abierto" | "cerrado"
+
+export type ReporteCuidadoPastoral = {
+  id: string
+  persona_id: string
+  casa_reino_id: string
+  semana_inicio: string
+  estado: EstadoReporteCuidadoPastoral
+  cerrado_at: string | null
+  cierre_automatico: boolean
+  logros: string[]
+  asistio_domingo: boolean
+  asistio_jueves_especial: boolean
+  asistio_casa_reino: boolean
+  resumen_semana: string | null
+  situacion_especial: string | null
+  fecha_inicio_ruta_crecimiento: string | null
+  created_by: string | null
+  created_at: string
+}
+
+type AdminTable<Row, Insert, Update> = {
+  Row: Row
+  Insert: Insert
+  Update: Update
+  Relationships: []
+}
+
+export type CasaReinoAdminDatabase = {
+  public: {
+    Tables: {
+      personas: AdminTable<
+        Pick<Persona, "id" | "casa_reino_id" | "liberada_at">,
+        Pick<Persona, "id"> &
+          Partial<Pick<Persona, "casa_reino_id" | "liberada_at">>,
+        Partial<Pick<Persona, "casa_reino_id" | "liberada_at">>
+      >
+      casas_reino: AdminTable<
+        CasaReino,
+        Pick<CasaReino, "nombre"> &
+          Partial<Pick<CasaReino, "id" | "lider_responsable_id">>,
+        Partial<Pick<CasaReino, "nombre" | "lider_responsable_id">>
+      >
+      visitas_casa_reino: AdminTable<
+        VisitaCasaReino,
+        Pick<
+          VisitaCasaReino,
+          "persona_id" | "casa_reino_id" | "lider_id" | "fecha_limite"
+        > &
+          Partial<
+            Omit<
+              VisitaCasaReino,
+              "persona_id" | "casa_reino_id" | "lider_id" | "fecha_limite"
+            >
+          >,
+        Partial<Omit<VisitaCasaReino, "id" | "created_at">>
+      >
+      reportes_cuidado_pastoral: AdminTable<
+        ReporteCuidadoPastoral,
+        Pick<
+          ReporteCuidadoPastoral,
+          "persona_id" | "casa_reino_id" | "semana_inicio"
+        > &
+          Partial<
+            Omit<
+              ReporteCuidadoPastoral,
+              "persona_id" | "casa_reino_id" | "semana_inicio"
+            >
+          >,
+        Partial<Omit<ReporteCuidadoPastoral, "id" | "created_at">>
+      >
+    }
+    Views: Record<string, never>
+    Functions: Record<string, never>
+  }
+}

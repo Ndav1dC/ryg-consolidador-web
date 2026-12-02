@@ -3,11 +3,16 @@ import Link from "next/link"
 import { Topbar } from "@/components/dashboard/topbar"
 import { PersonDetailHeader } from "@/components/personas/person-detail-header"
 import { LlamadasAfirmacionCard } from "@/components/personas/llamadas-afirmacion-card"
+import { ProcesoAfirmador } from "@/components/personas/proceso-afirmador"
+import { CuidadoPastoral } from "@/components/casas-reino/cuidado-pastoral"
 import {
   getPersonaById,
   getLlamadasAfirmacionByPersonaId,
   getSeguimientosByPersonaId,
 } from "@/lib/data/personas"
+import { getReportesCuidadoPastoral } from "@/lib/data/casa-reino"
+import { getContextoEtapaAfirmador } from "@/lib/data/etapas-afirmador"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 import {
   getActiveRole,
   getCurrentUserProfile,
@@ -104,11 +109,26 @@ export default async function PersonaDetailPage({ params }: Props) {
 
   const esLiderCasa = rolActivo === "lider_casa_reino"
   const esAfirmador = rolActivo === "afirmador"
-  const llamadas = esAfirmador
+  const etapaRegistrada = Number(persona.etapa_actual) || 1
+  const etapaAfirmador = normalizarEtapaAfirmador(persona.etapa_actual)
+  const contextoAfirmador =
+    esAfirmador && !persona.liberada_at
+      ? await getContextoEtapaAfirmador(persona.id)
+      : null
+  const mostrarPastoral =
+    Boolean(persona.casa_reino_id) &&
+    (!esAfirmador || etapaAfirmador === 3)
+  const reportesPastorales =
+    mostrarPastoral && persona.casa_reino_id && userData
+      ? await getReportesCuidadoPastoral(
+          persona.id,
+          persona.casa_reino_id,
+          userData.profile.id
+        )
+      : []
+  const llamadas = esAfirmador && etapaAfirmador === 2
     ? await getLlamadasAfirmacionByPersonaId(id)
     : []
-
-  const etapaRegistrada = Number(persona.etapa_actual) || 1
 
   const visitaPendiente = seguimientos.find(
     (item) =>
@@ -148,7 +168,9 @@ export default async function PersonaDetailPage({ params }: Props) {
     ? procesoLiderCompletado
       ? 5
       : Math.min(Math.max(etapaRegistrada, 4), 5)
-    : Math.min(Math.max(etapaRegistrada, 1), 3)
+    : esAfirmador
+      ? etapaAfirmador
+      : Math.min(Math.max(etapaRegistrada, 1), 3)
 
   const etapa = ETAPAS[etapaActual] || ETAPAS[esLiderCasa ? 4 : 1]
 
@@ -173,14 +195,103 @@ export default async function PersonaDetailPage({ params }: Props) {
 
       <section className="px-4 py-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-6">
-          <PersonDetailHeader persona={persona} />
+          <PersonDetailHeader
+            persona={
+              esAfirmador
+                ? { ...persona, etapa_actual: etapaAfirmador }
+                : persona
+            }
+          />
 
-          {esAfirmador && !persona.liberada_at ? (
-            <LlamadasAfirmacionCard
+          {persona.casa_reino_id ? (
+            <nav
+              aria-label="Secciones de la ficha"
+              className="flex flex-wrap gap-2"
+            >
+              <a
+                href="#resumen"
+                className="rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                Resumen
+              </a>
+              {mostrarPastoral ? (
+                <a
+                  href="#cuidado-pastoral"
+                  className="rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  Cuidado pastoral
+                </a>
+              ) : null}
+            </nav>
+          ) : null}
+
+          {esAfirmador ? (
+            <ProcesoAfirmador
               personaId={persona.id}
-              asignadoAt={persona.asignado_at}
-              llamadas={llamadas}
+              etapaActual={etapaAfirmador}
+              afirmadorNombre={contextoAfirmador?.afirmadorNombre ?? null}
+              casaNombre={contextoAfirmador?.casaNombre ?? null}
+              liderNombre={contextoAfirmador?.liderNombre ?? null}
             />
+          ) : null}
+
+          {esAfirmador && etapaAfirmador === 3 ? (
+            <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+              <h3 className="text-lg font-semibold text-stone-900">
+                Visita a la Casa del Reino
+              </h3>
+              {contextoAfirmador?.visita ? (
+                <div className="mt-3 grid gap-3 text-sm text-stone-700 sm:grid-cols-3">
+                  <p>
+                    <span className="font-semibold text-stone-900">Estado:</span>{" "}
+                    {contextoAfirmador.visita.estado === "pendiente"
+                      ? "Pendiente"
+                      : contextoAfirmador.visita.estado === "realizada"
+                        ? "Realizada"
+                        : "No realizada"}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-stone-900">Fecha límite:</span>{" "}
+                    {formatDate(contextoAfirmador.visita.fecha_limite)}
+                  </p>
+                  {contextoAfirmador.visita.visitado_at ? (
+                    <p>
+                      <span className="font-semibold text-stone-900">Visitada:</span>{" "}
+                      {formatDate(contextoAfirmador.visita.visitado_at)}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-stone-600">
+                  No hay una visita registrada.
+                </p>
+              )}
+            </section>
+          ) : null}
+
+          {mostrarPastoral ? (
+            <CuidadoPastoral
+              key={
+                reportesPastorales.find(
+                  (reporte) => reporte.estado === "abierto"
+                )?.id ?? "sin-reporte-abierto"
+              }
+              reportes={reportesPastorales}
+              puedeEditar={
+                roles.includes("admin") ||
+                roles.includes("lider_casa_reino")
+              }
+            />
+          ) : null}
+
+          {esAfirmador && etapaAfirmador === 2 && !persona.liberada_at ? (
+            <div id="llamadas">
+              <LlamadasAfirmacionCard
+                personaId={persona.id}
+                asignadoAt={persona.asignado_at}
+                llamadas={llamadas}
+              />
+            </div>
           ) : null}
 
           {persona.liberada_at && roles.includes("admin") ? (
@@ -192,7 +303,11 @@ export default async function PersonaDetailPage({ params }: Props) {
             </section>
           ) : null}
 
-          <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+          {!esAfirmador ? (
+          <section
+            id="resumen"
+            className="scroll-mt-6 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm"
+          >
             <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -284,8 +399,9 @@ export default async function PersonaDetailPage({ params }: Props) {
               )}
             </div>
           </section>
+          ) : null}
 
-          {visitaPendiente && esAfirmador ? (
+          {!esAfirmador && visitaPendiente ? (
             <section className="rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
                 Acción pendiente
@@ -314,7 +430,7 @@ export default async function PersonaDetailPage({ params }: Props) {
           ) : null}
 
           {esAfirmador ? (
-            <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+            <section className="hidden">
               <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
                 <h3 className="text-lg font-semibold text-stone-900">
                   Estado de la gestión

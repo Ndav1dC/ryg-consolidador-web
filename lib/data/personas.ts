@@ -1,6 +1,8 @@
 import "server-only"
 
 import { notFound, redirect } from "next/navigation"
+import { asegurarReportesCuidadoPastoral } from "@/lib/data/casa-reino"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 import { createClient } from "@/lib/supabase/server"
 import {
   getActiveRole,
@@ -183,8 +185,7 @@ export async function getPersonas(
   } else if (rolActivo === "afirmador") {
     query = query
       .eq("asignado_a_id", userData.id)
-      .lte("etapa_actual", 3)
-      .neq("estado_consolidacion", "nuevo")
+      .lte("etapa_actual", 5)
   } else if (rolActivo === "admin") {
     // El administrador puede consultar todas las personas.
   } else {
@@ -206,17 +207,26 @@ export async function getPersonas(
     throw new Error("No se pudieron cargar las personas.")
   }
 
-  const personas = (data ?? []) as PersonaListItem[]
+  const personasSinNormalizar = (data ?? []) as PersonaListItem[]
+  const personas =
+    rolActivo === "afirmador"
+      ? personasSinNormalizar.map((persona) => ({
+          ...persona,
+          etapa_actual: normalizarEtapaAfirmador(persona.etapa_actual),
+        }))
+      : personasSinNormalizar
+  const personasVisibles =
+    rolActivo === "lider_casa_reino"
+      ? personas.filter((persona) => !debeIniciarNivelUno(persona))
+      : personas
+
+  await asegurarReportesCuidadoPastoral(personasVisibles, userData.id)
 
   if (rolActivo === "lider_casa_reino") {
-    const misPersonas = personas.filter(
-      (persona) => !debeIniciarNivelUno(persona)
-    )
-
-    return ordenarConsolidadasAlFinal(misPersonas)
+    return ordenarConsolidadasAlFinal(personasVisibles)
   }
 
-  return personas
+  return personasVisibles
 }
 
 export async function getPersonasNuevas(): Promise<PersonaListItem[]> {

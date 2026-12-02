@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/get-user"
 import { getPersonaById, getPersonas } from "@/lib/data/personas"
 import { createClient } from "@/lib/supabase/server"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 
 type Props = {
   searchParams: Promise<{
@@ -81,7 +82,9 @@ export default async function NuevoSeguimientoPage({
       personas = [personaSeleccionada]
 
       const etapaPersona =
-        Number(personaSeleccionada.etapa_actual) || 1
+        rolActivo === "afirmador"
+          ? normalizarEtapaAfirmador(personaSeleccionada.etapa_actual)
+          : Number(personaSeleccionada.etapa_actual) || 1
 
       const supabase = await createClient()
 

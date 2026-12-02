@@ -4,6 +4,7 @@ import { PersonasDelegacion } from "@/components/admin/personas-delegacion"
 import { getTodasLasPersonasAdmin } from "@/lib/data/personas"
 import { getCurrentUserProfile } from "@/lib/auth/get-user"
 import { createClient } from "@/lib/supabase/server"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 
 type Filtros = {
   buscar?: string
@@ -19,11 +20,15 @@ type AdminPersonasPageProps = {
 type Afirmador = {
   id: string
   nombre: string | null
+  personas_asignadas: number
 }
 
 type CasaReino = {
   id: string
   nombre: string
+  lider_responsable_id: string | null
+  lider_nombre: string | null
+  personas_asignadas: number
 }
 
 const filtrosRapidos = [
@@ -80,7 +85,12 @@ export default async function AdminPersonasPage({
       ? asignacion
       : null
   const supabase = await createClient()
-  const [todasLasPersonas, afirmadoresResult, casasResult] =
+  const [
+    todasLasPersonas,
+    afirmadoresResult,
+    casasResult,
+    asignacionesResult,
+  ] =
     await Promise.all([
       getTodasLasPersonasAdmin(filtroDatos),
       supabase
@@ -90,8 +100,12 @@ export default async function AdminPersonasPage({
         .order("nombre", { ascending: true }),
       supabase
         .from("casas_reino")
-        .select("id, nombre")
+        .select("id, nombre, lider_responsable_id")
         .order("nombre", { ascending: true }),
+      supabase
+        .from("personas")
+        .select("asignado_a_id, casa_reino_id")
+        .is("liberada_at", null),
     ])
 
   if (afirmadoresResult.error) {
@@ -107,8 +121,65 @@ export default async function AdminPersonasPage({
     throw new Error("No se pudieron cargar las Casas del Reino.")
   }
 
-  const afirmadores = (afirmadoresResult.data ?? []) as Afirmador[]
-  const casas = (casasResult.data ?? []) as CasaReino[]
+  if (asignacionesResult.error) {
+    console.error("Error cargando conteos de asignaciones:", asignacionesResult.error)
+    throw new Error("No se pudieron cargar los conteos de asignaciones.")
+  }
+
+  const liderIds = [
+    ...new Set(
+      (casasResult.data ?? [])
+        .map((casa) => casa.lider_responsable_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
+  const lideresPorId = new Map<string, string>()
+  if (liderIds.length > 0) {
+    const lideresResult = await supabase
+      .from("usuarios")
+      .select("id, nombre")
+      .in("id", liderIds)
+
+    if (lideresResult.error) {
+      console.error("Error cargando líderes de Casa del Reino:", lideresResult.error)
+      throw new Error("No se pudieron cargar los líderes de las casas.")
+    }
+
+    for (const lider of lideresResult.data ?? []) {
+      lideresPorId.set(lider.id, lider.nombre || "Sin nombre")
+    }
+  }
+
+  const asignacionesAfirmador = new Map<string, number>()
+  const asignacionesCasa = new Map<string, number>()
+  for (const asignacion of asignacionesResult.data ?? []) {
+    if (asignacion.asignado_a_id) {
+      asignacionesAfirmador.set(
+        asignacion.asignado_a_id,
+        (asignacionesAfirmador.get(asignacion.asignado_a_id) ?? 0) + 1
+      )
+    }
+    if (asignacion.casa_reino_id) {
+      asignacionesCasa.set(
+        asignacion.casa_reino_id,
+        (asignacionesCasa.get(asignacion.casa_reino_id) ?? 0) + 1
+      )
+    }
+  }
+
+  const afirmadores: Afirmador[] = (afirmadoresResult.data ?? []).map(
+    (afirmador) => ({
+      ...afirmador,
+      personas_asignadas: asignacionesAfirmador.get(afirmador.id) ?? 0,
+    })
+  )
+  const casas: CasaReino[] = (casasResult.data ?? []).map((casa) => ({
+    ...casa,
+    lider_nombre: casa.lider_responsable_id
+      ? lideresPorId.get(casa.lider_responsable_id) ?? null
+      : null,
+    personas_asignadas: asignacionesCasa.get(casa.id) ?? 0,
+  }))
   const textoBusqueda = buscar?.toLocaleLowerCase("es-CO") || ""
   const personas = todasLasPersonas.filter((persona) => {
     const coincideBusqueda =
@@ -123,7 +194,8 @@ export default async function AdminPersonasPage({
     const coincideEstado =
       !estado || persona.estado_consolidacion === estado
     const coincideEtapa =
-      !etapa || Number(persona.etapa_actual) === Number(etapa)
+      !etapa ||
+      normalizarEtapaAfirmador(persona.etapa_actual) === Number(etapa)
     const coincideAsignacion =
       !asignacion ||
       (asignacion === "asignadas" && Boolean(persona.asignado_a_id)) ||
@@ -226,8 +298,6 @@ export default async function AdminPersonasPage({
                   <option value="1">Etapa 1</option>
                   <option value="2">Etapa 2</option>
                   <option value="3">Etapa 3</option>
-                  <option value="4">Etapa 4</option>
-                  <option value="5">Etapa 5</option>
                 </select>
               </div>
               <div>

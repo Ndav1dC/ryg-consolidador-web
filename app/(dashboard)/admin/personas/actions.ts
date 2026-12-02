@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import { crearVisitaInicialSiCorresponde } from "@/lib/data/casa-reino"
 
 type AssignmentChange = {
   updateAfirmador: boolean
@@ -38,6 +39,7 @@ function revalidatePersonas(personaIds: string[]) {
   revalidatePath("/personas/nuevos")
   revalidatePath("/seguimientos")
   revalidatePath("/dashboard")
+  revalidatePath("/casas-reino/visitas")
 
   for (const id of personaIds) {
     revalidatePath(`/personas/${id}`)
@@ -232,6 +234,45 @@ async function persistirAsignaciones(
   )
   await updateRows(updates.afirmador, valuesFor(true, false))
   await updateRows(updates.casa, valuesFor(false, true))
+
+  if (change.updateCasa && change.casaReinoId) {
+    const personasConCambioDeCasa = [
+      ...updates.afirmadorYCasa,
+      ...updates.casa,
+    ]
+
+    if (personasConCambioDeCasa.length > 0) {
+      const { data: llamadasContestadas, error: llamadasError } =
+        await supabase
+          .from("llamadas_afirmacion")
+          .select("persona_id, realizada_at")
+          .in("persona_id", personasConCambioDeCasa)
+          .eq("contesto", true)
+          .order("realizada_at", { ascending: true })
+
+      if (llamadasError) {
+        console.error(
+          "Error buscando llamadas contestadas al asignar Casa del Reino:",
+          llamadasError
+        )
+        revalidatePersonas(ids)
+        throw new Error(
+          "Se asignó la Casa del Reino, pero no se pudo verificar si corresponde crear una visita."
+        )
+      }
+
+      const personasConVisita = new Set<string>()
+      for (const llamada of llamadasContestadas ?? []) {
+        if (personasConVisita.has(llamada.persona_id)) continue
+        personasConVisita.add(llamada.persona_id)
+        await crearVisitaInicialSiCorresponde(
+          llamada.persona_id,
+          change.casaReinoId,
+          llamada.realizada_at
+        )
+      }
+    }
+  }
 
   if (afirmador && afirmadorChanged.length > 0) {
     const count = afirmadorChanged.length

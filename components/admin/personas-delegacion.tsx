@@ -2,7 +2,13 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useMemo, useState, useTransition } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
 import {
   asignarPersonaAction,
   asignarPersonasEnLoteAction,
@@ -12,17 +18,21 @@ import {
   agruparPorDia,
   type FiltroDia,
 } from "@/lib/utils/agrupar-por-dia"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 import type { PersonaListItem } from "@/lib/data/personas"
 import { ReactivarPersonaButton } from "./reactivar-persona-button"
 
 type Afirmador = {
   id: string
   nombre: string | null
+  personas_asignadas: number
 }
 
 type CasaReino = {
   id: string
   nombre: string
+  lider_nombre: string | null
+  personas_asignadas: number
 }
 
 type AssignmentChange = {
@@ -65,39 +75,261 @@ function estadoClasses(estado: string | null) {
 
 function etapaLabel(etapa: number | null) {
   if (etapa == null) return "Sin etapa"
-  if (etapa <= 1) return "Etapa 1 · Primera llamada"
-  if (etapa === 2) return "Etapa 2 · Asistencia"
-  if (etapa === 3) return "Etapa 3 · Casa"
-  if (etapa === 4) return "Etapa 4 · Discipulado"
-  return "Etapa 5 · Consolidación"
+  const etapaNormalizada = normalizarEtapaAfirmador(etapa)
+  if (etapaNormalizada === 1) return "Etapa 1 · Asignación"
+  if (etapaNormalizada === 2) return "Etapa 2 · Llamadas"
+  return "Etapa 3 · Acompañamiento"
+}
+
+type AssignmentValue = string | null | "__sin-cambio"
+
+type AssignmentOption = {
+  id: string
+  nombre: string
+  detalle: string
+  cantidad: string
+}
+
+function opcionesDeAfirmadores(afirmadores: Afirmador[]): AssignmentOption[] {
+  return afirmadores.map((afirmador) => ({
+    id: afirmador.id,
+    nombre: afirmador.nombre || "Afirmador sin nombre",
+    detalle: "Afirmador",
+    cantidad: `${afirmador.personas_asignadas} ${
+      afirmador.personas_asignadas === 1
+        ? "persona asignada"
+        : "personas asignadas"
+    }`,
+  }))
+}
+
+function opcionesDeCasas(casas: CasaReino[]): AssignmentOption[] {
+  return casas.map((casa) => ({
+    id: casa.id,
+    nombre: casa.nombre,
+    detalle: `Líder responsable: ${casa.lider_nombre || "Sin líder asignado"}`,
+    cantidad: `${casa.personas_asignadas} ${
+      casa.personas_asignadas === 1 ? "persona" : "personas"
+    }`,
+  }))
+}
+
+function normalizarBusqueda(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es-CO")
+}
+
+function AssignmentSelector({
+  id,
+  label,
+  value,
+  options,
+  currentName,
+  canRemove,
+  removalPrompt,
+  onChange,
+  onRemove,
+  autoFocus = false,
+  disabled = false,
+  allowReset = false,
+  onReset,
+}: {
+  id: string
+  label: string
+  value: AssignmentValue
+  options: AssignmentOption[]
+  currentName: string
+  canRemove: boolean
+  removalPrompt: string
+  onChange: (value: string) => void
+  onRemove: () => void
+  autoFocus?: boolean
+  disabled?: boolean
+  allowReset?: boolean
+  onReset?: () => void
+}) {
+  const [buscar, setBuscar] = useState("")
+  const [confirmarQuitar, setConfirmarQuitar] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const filteredOptions = options.filter((option) =>
+    normalizarBusqueda(`${option.nombre} ${option.detalle}`).includes(
+      normalizarBusqueda(buscar)
+    )
+  )
+
+  useEffect(() => {
+    if (autoFocus) searchRef.current?.focus()
+  }, [autoFocus])
+
+  return (
+    <section aria-labelledby={`${id}-label`} className="min-w-0">
+      <label
+        id={`${id}-label`}
+        htmlFor={`${id}-search`}
+        className="mb-1.5 block text-sm font-semibold text-stone-800"
+      >
+        {label}
+      </label>
+      <input
+        ref={searchRef}
+        id={`${id}-search`}
+        type="search"
+        value={buscar}
+        onChange={(event) => setBuscar(event.target.value)}
+        placeholder={`Buscar ${label.toLocaleLowerCase("es-CO")}`}
+        disabled={disabled}
+        className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-amber-500 disabled:bg-stone-100"
+      />
+      <div
+        role="radiogroup"
+        aria-labelledby={`${id}-label`}
+        className="mt-2 max-h-[40vh] space-y-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-2"
+      >
+        {filteredOptions.map((option) => {
+          const checked = value === option.id
+          return (
+            <label
+              key={option.id}
+              className={`flex min-h-[4.25rem] cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${
+                checked
+                  ? "border-amber-500 bg-amber-50 ring-1 ring-amber-400"
+                  : "border-stone-200 bg-white hover:border-amber-300"
+              } focus-within:ring-2 focus-within:ring-amber-500 ${
+                disabled ? "cursor-not-allowed opacity-60" : ""
+              }`}
+            >
+              <input
+                type="radio"
+                name={id}
+                value={option.id}
+                checked={checked}
+                onChange={() => onChange(option.id)}
+                disabled={disabled}
+                className="sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                  checked
+                    ? "border-amber-600 bg-amber-600 text-white"
+                    : "border-stone-300 bg-white text-transparent"
+                }`}
+              >
+                ✓
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-stone-900">
+                  {option.nombre}
+                </span>
+                <span className="mt-0.5 block text-xs text-stone-600">
+                  {option.detalle}
+                </span>
+                <span className="mt-0.5 block text-xs font-medium text-stone-700">
+                  {option.cantidad}
+                </span>
+              </span>
+            </label>
+          )
+        })}
+        {filteredOptions.length === 0 ? (
+          <p className="rounded-lg bg-white p-3 text-sm text-stone-500">
+            No hay coincidencias.
+          </p>
+        ) : null}
+      </div>
+      <div className="mt-2 min-h-8">
+        {confirmarQuitar ? (
+          <div
+            role="group"
+            aria-label={`Confirmar quitar ${label}`}
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2"
+          >
+            <p className="mr-auto text-sm font-medium text-amber-950">
+              {removalPrompt}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onRemove()
+                setConfirmarQuitar(false)
+              }}
+              disabled={disabled}
+              className="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+            >
+              Sí
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmarQuitar(false)}
+              className="min-h-11 rounded-lg px-3 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+            >
+              No
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            {allowReset && value !== "__sin-cambio" ? (
+              <button
+                type="button"
+                onClick={onReset}
+                disabled={disabled}
+                className="min-h-11 text-xs font-semibold text-stone-600 underline underline-offset-2 hover:text-stone-900 disabled:opacity-50"
+              >
+                No cambiar
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setConfirmarQuitar(true)}
+              disabled={disabled || !canRemove}
+              className="min-h-11 text-xs font-semibold text-red-700 underline decoration-red-300 underline-offset-2 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Quitar asignación
+            </button>
+          </div>
+        )}
+      </div>
+      {value === "__sin-cambio" ? (
+        <p className="mt-1 text-xs text-stone-500">
+          Se conservará la asignación actual.
+        </p>
+      ) : null}
+      {value === null && currentName !== "Sin asignar" ? (
+        <p className="mt-1 text-xs text-stone-500">
+          La asignación actual se quitará al guardar.
+        </p>
+      ) : null}
+    </section>
+  )
 }
 
 function asignarEtiqueta(
   afirmadorActual: string | null,
   casaActual: string | null,
-  afirmadorId: string,
-  casaReinoId: string
+  afirmadorId: AssignmentValue,
+  casaReinoId: AssignmentValue,
+  forzarValoresSeleccionados = false
 ): AssignmentChange | null {
-  const updateAfirmador = afirmadorId !== "__sin-cambio"
-  const updateCasa = casaReinoId !== "__sin-cambio"
+  const updateAfirmador =
+    afirmadorId !== "__sin-cambio" &&
+    (forzarValoresSeleccionados || afirmadorId !== afirmadorActual)
+  const updateCasa =
+    casaReinoId !== "__sin-cambio" &&
+    (forzarValoresSeleccionados || casaReinoId !== casaActual)
+  const siguienteAfirmador =
+    afirmadorId === "__sin-cambio" ? afirmadorActual : afirmadorId
+  const siguienteCasa =
+    casaReinoId === "__sin-cambio" ? casaActual : casaReinoId
 
   if (!updateAfirmador && !updateCasa) return null
 
   return {
     updateAfirmador,
-    afirmadorId:
-      updateAfirmador
-        ? afirmadorId === "__quitar"
-          ? null
-          : afirmadorId
-        : afirmadorActual,
+    afirmadorId: updateAfirmador ? siguienteAfirmador : afirmadorActual,
     updateCasa,
-    casaReinoId:
-      updateCasa
-        ? casaReinoId === "__quitar"
-          ? null
-          : casaReinoId
-        : casaActual,
+    casaReinoId: updateCasa ? siguienteCasa : casaActual,
   }
 }
 
@@ -107,6 +339,7 @@ function AssignmentDialog({
   casas,
   nombreAfirmador,
   nombreCasa,
+  alGuardar,
   cerrar,
 }: {
   persona: PersonaListItem
@@ -114,30 +347,66 @@ function AssignmentDialog({
   casas: CasaReino[]
   nombreAfirmador: string
   nombreCasa: string
+  alGuardar: (afirmadorId: string | null, casaReinoId: string | null) => void
   cerrar: () => void
 }) {
-  const [buscarAfirmador, setBuscarAfirmador] = useState("")
-  const [buscarCasa, setBuscarCasa] = useState("")
   const [afirmadorId, setAfirmadorId] = useState(
-    persona.asignado_a_id ?? "__quitar"
+    persona.asignado_a_id
   )
   const [casaReinoId, setCasaReinoId] = useState(
-    persona.casa_reino_id ?? "__quitar"
+    persona.casa_reino_id
   )
   const [mensaje, setMensaje] = useState("")
   const [error, setError] = useState("")
+  const [guardado, setGuardado] = useState(false)
   const [guardando, startTransition] = useTransition()
   const router = useRouter()
-  const afirmadoresFiltrados = afirmadores.filter((afirmador) =>
-    (afirmador.nombre || "")
-      .toLocaleLowerCase("es-CO")
-      .includes(buscarAfirmador.toLocaleLowerCase("es-CO"))
-  )
-  const casasFiltradas = casas.filter((casa) =>
-    casa.nombre
-      .toLocaleLowerCase("es-CO")
-      .includes(buscarCasa.toLocaleLowerCase("es-CO"))
-  )
+  const dialogRef = useRef<HTMLElement>(null)
+  const opcionesAfirmador = opcionesDeAfirmadores(afirmadores)
+  const opcionesCasa = opcionesDeCasas(casas)
+  const afirmadorSeleccionado =
+    afirmadores.find((afirmador) => afirmador.id === afirmadorId)?.nombre ||
+    "Afirmador sin nombre"
+  const casaSeleccionada =
+    casas.find((casa) => casa.id === casaReinoId)?.nombre || "Casa del Reino"
+  const nombreAfirmadorActual = guardado
+    ? afirmadorId
+      ? afirmadorSeleccionado
+      : "Sin asignar"
+    : nombreAfirmador
+  const nombreCasaActual = guardado
+    ? casaReinoId
+      ? casaSeleccionada
+      : "Sin asignar"
+    : nombreCasa
+  const tieneCambioAfirmador =
+    !guardado && afirmadorId !== persona.asignado_a_id
+  const tieneCambioCasa = !guardado && casaReinoId !== persona.casa_reino_id
+  const tieneCambios = tieneCambioAfirmador || tieneCambioCasa
+  const removals = [
+    ...(tieneCambioAfirmador && !afirmadorId
+      ? [`Afirmador ${nombreAfirmador}`]
+      : []),
+    ...(tieneCambioCasa && !casaReinoId
+      ? [`Casa del Reino ${nombreCasa}`]
+      : []),
+  ]
+  const assignments = [
+    ...(tieneCambioAfirmador && afirmadorId
+      ? [`Afirmador ${afirmadorSeleccionado}`]
+      : []),
+    ...(tieneCambioCasa && casaReinoId ? [casaSeleccionada] : []),
+  ]
+  const resumenCambios = [
+    removals.length
+      ? `Se quitará la asignación de ${removals.join(" y ")}.`
+      : "",
+    assignments.length
+      ? `Se asignará a ${assignments.join(" y a ")}.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
 
   function guardar() {
     setMensaje("")
@@ -157,6 +426,8 @@ function AssignmentDialog({
     startTransition(async () => {
       try {
         await asignarPersonaAction(persona.id, change)
+        alGuardar(afirmadorId, casaReinoId)
+        setGuardado(true)
         setMensaje("Asignación guardada.")
         router.refresh()
       } catch (actionError) {
@@ -169,23 +440,67 @@ function AssignmentDialog({
     })
   }
 
+  function cambiarAfirmador(value: string) {
+    setAfirmadorId(value)
+    setGuardado(false)
+  }
+
+  function cambiarCasa(value: string) {
+    setCasaReinoId(value)
+    setGuardado(false)
+  }
+
+  function quitarAfirmador() {
+    setAfirmadorId(null)
+    setGuardado(false)
+  }
+
+  function quitarCasa() {
+    setCasaReinoId(null)
+    setGuardado(false)
+  }
+
+  function manejarTeclado(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape" && !guardando) {
+      event.preventDefault()
+      cerrar()
+      return
+    }
+
+    if (event.key !== "Tab") return
+    const elements = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        'input:not([disabled]), button:not([disabled])'
+      )
+    )
+    const first = elements[0]
+    const last = elements[elements.length - 1]
+
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  }
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/40 p-0 sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !guardando) cerrar()
       }}
     >
       <section
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`dialog-title-${persona.id}`}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !guardando) cerrar()
-        }}
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-stone-200 bg-white p-5 shadow-xl sm:p-6"
+        onKeyDown={manejarTeclado}
+        className="flex h-[92dvh] max-h-[95dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-stone-200 bg-white shadow-xl sm:h-auto sm:max-h-[90vh] sm:rounded-3xl"
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 border-b border-stone-100 px-5 py-4 sm:px-6">
           <div>
             <h2
               id={`dialog-title-${persona.id}`}
@@ -208,71 +523,61 @@ function AssignmentDialog({
           </button>
         </div>
 
-        <div className="mt-5 space-y-5">
-          <div>
-            <label
-              htmlFor={`search-affirmers-${persona.id}`}
-              className="mb-1.5 block text-sm font-semibold text-stone-800"
-            >
-              Afirmador
-            </label>
-            <input
-              id={`search-affirmers-${persona.id}`}
-              value={buscarAfirmador}
-              onChange={(event) => setBuscarAfirmador(event.target.value)}
-              placeholder="Buscar afirmador"
-              autoFocus
-              className="mb-2 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800"
-            />
-            <select
-              aria-label="Elegir afirmador"
-              value={afirmadorId}
-              onChange={(event) => setAfirmadorId(event.target.value)}
-              className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-800"
-            >
-              <option value="__quitar">Quitar asignación</option>
-              {afirmadoresFiltrados.map((afirmador) => (
-                <option key={afirmador.id} value={afirmador.id}>
-                  {afirmador.nombre || "Afirmador sin nombre"}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-stone-500">
-              Actual: {nombreAfirmador}
-            </p>
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+                Afirmador
+              </p>
+              <p className="mt-1 break-words text-base font-semibold text-stone-900">
+                {nombreAfirmadorActual}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">
+                Casa del Reino
+              </p>
+              <p className="mt-1 break-words text-base font-semibold text-stone-900">
+                {nombreCasaActual}
+              </p>
+            </div>
           </div>
 
-          <div>
-            <label
-              htmlFor={`search-houses-${persona.id}`}
-              className="mb-1.5 block text-sm font-semibold text-stone-800"
-            >
-              Casa del Reino
-            </label>
-            <input
-              id={`search-houses-${persona.id}`}
-              value={buscarCasa}
-              onChange={(event) => setBuscarCasa(event.target.value)}
-              placeholder="Buscar Casa del Reino"
-              className="mb-2 min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800"
+          <div className="grid gap-5 lg:grid-cols-2">
+            <AssignmentSelector
+              id={`persona-${persona.id}-afirmador`}
+              label="Afirmador"
+              value={afirmadorId}
+              options={opcionesAfirmador}
+              currentName={nombreAfirmadorActual}
+              canRemove={Boolean(afirmadorId)}
+              removalPrompt={`¿Quitar a Afirmador ${afirmadorId ? afirmadorSeleccionado : nombreAfirmadorActual}?`}
+              onChange={cambiarAfirmador}
+              onRemove={quitarAfirmador}
+              autoFocus
+              disabled={guardando}
             />
-            <select
-              aria-label="Elegir Casa del Reino"
+            <AssignmentSelector
+              id={`persona-${persona.id}-casa`}
+              label="Casa del Reino"
               value={casaReinoId}
-              onChange={(event) => setCasaReinoId(event.target.value)}
-              className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-800"
-            >
-              <option value="__quitar">Quitar asignación</option>
-              {casasFiltradas.map((casa) => (
-                <option key={casa.id} value={casa.id}>
-                  {casa.nombre}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-stone-500">
-              Actual: {nombreCasa}
-            </p>
+              options={opcionesCasa}
+              currentName={nombreCasaActual}
+              canRemove={Boolean(casaReinoId)}
+              removalPrompt={`¿Quitar la asignación de Casa del Reino ${casaReinoId ? casaSeleccionada : nombreCasaActual}?`}
+              onChange={cambiarCasa}
+              onRemove={quitarCasa}
+              disabled={guardando}
+            />
           </div>
+          {tieneCambios ? (
+            <p
+              aria-live="polite"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-950"
+            >
+              {resumenCambios}
+            </p>
+          ) : null}
         </div>
 
         {mensaje ? (
@@ -286,7 +591,7 @@ function AssignmentDialog({
           </p>
         ) : null}
 
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="sticky bottom-0 flex flex-col-reverse gap-2 border-t border-stone-200 bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
           <button
             type="button"
             onClick={cerrar}
@@ -298,7 +603,7 @@ function AssignmentDialog({
           <button
             type="button"
             onClick={guardar}
-            disabled={guardando}
+            disabled={guardando || !tieneCambios}
             className="min-h-11 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
           >
             {guardando ? "Guardando..." : "Guardar"}
@@ -321,11 +626,13 @@ export function PersonasDelegacion({
   )
   const [filtroDia, setFiltroDia] = useState<FiltroDia>("todos")
   const [seleccionadas, setSeleccionadas] = useState<string[]>([])
-  const [afirmadorLote, setAfirmadorLote] = useState("__sin-cambio")
-  const [casaLote, setCasaLote] = useState("__sin-cambio")
+  const [afirmadorLote, setAfirmadorLote] =
+    useState<AssignmentValue>("__sin-cambio")
+  const [casaLote, setCasaLote] = useState<AssignmentValue>("__sin-cambio")
   const [mensajeLote, setMensajeLote] = useState("")
   const [errorLote, setErrorLote] = useState("")
   const [asignandoLote, startTransition] = useTransition()
+  const botonAsignacionRef = useRef<HTMLButtonElement>(null)
   const router = useRouter()
   const grupos = useMemo(
     () => agruparPorDia(personas, filtroDia),
@@ -368,22 +675,18 @@ export function PersonasDelegacion({
   function asignarEnLote() {
     setMensajeLote("")
     setErrorLote("")
-    const change = asignarEtiqueta(
-      null,
-      null,
-      afirmadorLote,
-      casaLote
-    )
 
-    if (!change) {
+    if (!cambioLote) {
       setErrorLote("Elige un afirmador, una Casa del Reino o ambos.")
       return
     }
 
     startTransition(async () => {
       try {
-        await asignarPersonasEnLoteAction(seleccionadas, change)
+        await asignarPersonasEnLoteAction(seleccionadas, cambioLote)
         setSeleccionadas([])
+        setAfirmadorLote("__sin-cambio")
+        setCasaLote("__sin-cambio")
         setMensajeLote("Asignación en lote guardada.")
         router.refresh()
       } catch (actionError) {
@@ -400,6 +703,58 @@ export function PersonasDelegacion({
     id ? afirmadoresPorId.get(id) || "Afirmador" : "Sin asignar"
   const nombreCasa = (id: string | null) =>
     id ? casasPorId.get(id) || "Casa del Reino" : "Sin asignar"
+  const cambioLote = asignarEtiqueta(
+    null,
+    null,
+    afirmadorLote,
+    casaLote,
+    true
+  )
+  const cambiosDescriptivosLote = [
+    ...(afirmadorLote !== "__sin-cambio"
+      ? [
+          afirmadorLote
+            ? `Afirmador ${nombreAfirmador(afirmadorLote)}`
+            : "quitar la asignación de Afirmador",
+        ]
+      : []),
+    ...(casaLote !== "__sin-cambio"
+      ? [
+          casaLote
+            ? `Casa del Reino ${nombreCasa(casaLote)}`
+            : "quitar la asignación de Casa del Reino",
+        ]
+      : []),
+  ]
+  const resumenLote = cambiosDescriptivosLote.length
+    ? `Se aplicará a ${seleccionadas.length} ${
+        seleccionadas.length === 1 ? "persona" : "personas"
+      }: ${cambiosDescriptivosLote.join(" y ")}.`
+    : ""
+  const idsSeleccionados = new Set(seleccionadas)
+  const personasSeleccionadas = personas.filter((persona) =>
+    idsSeleccionados.has(persona.id)
+  )
+
+  function cerrarDialogo() {
+    setPersonaActiva(null)
+    requestAnimationFrame(() => botonAsignacionRef.current?.focus())
+  }
+
+  function actualizarPersonaAsignada(
+    afirmadorId: string | null,
+    casaReinoId: string | null
+  ) {
+    setPersonaActiva((actual) =>
+      actual
+        ? {
+            ...actual,
+            asignado_a_id: afirmadorId,
+            casa_reino_id: casaReinoId,
+          }
+        : actual
+    )
+  }
 
   function renderCard(persona: PersonaListItem) {
     return (
@@ -457,7 +812,10 @@ export function PersonasDelegacion({
               {!persona.liberada_at ? (
                 <button
                   type="button"
-                  onClick={() => setPersonaActiva(persona)}
+                  onClick={(event) => {
+                    botonAsignacionRef.current = event.currentTarget
+                    setPersonaActiva(persona)
+                  }}
                   className="min-h-11 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700"
                 >
                   Asignar
@@ -572,52 +930,80 @@ export function PersonasDelegacion({
       ) : null}
 
       {esColaSinAsignar && seleccionadas.length > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white p-3 shadow-[0_-8px_24px_rgba(28,25,23,0.12)] sm:p-4">
-          <div className="mx-auto flex max-w-7xl flex-col gap-3 sm:flex-row sm:items-end">
-            <p className="shrink-0 text-sm font-semibold text-stone-900">
+        <div className="fixed inset-x-0 bottom-0 z-40 max-h-[88dvh] overflow-y-auto border-t border-stone-200 bg-white p-3 shadow-[0_-8px_24px_rgba(28,25,23,0.12)] sm:p-4">
+          <div className="mx-auto grid max-w-7xl gap-3 sm:grid-cols-2">
+            <p className="text-sm font-semibold text-stone-900 sm:col-span-2">
               {seleccionadas.length} seleccionadas
             </p>
-            <label className="min-w-0 flex-1 text-xs font-semibold text-stone-600">
-              Afirmador
-              <select
-                value={afirmadorLote}
-                onChange={(event) => setAfirmadorLote(event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+            <AssignmentSelector
+              id="lote-afirmador"
+              label="Afirmador"
+              value={afirmadorLote}
+              options={opcionesDeAfirmadores(afirmadores)}
+              currentName="Sin cambios"
+              canRemove={
+                afirmadorLote !== "__sin-cambio"
+                  ? Boolean(afirmadorLote)
+                  : personasSeleccionadas.some(
+                      (persona) => Boolean(persona.asignado_a_id)
+                    )
+              }
+              removalPrompt={`¿Quitar la asignación de Afirmador a ${seleccionadas.length} ${
+                seleccionadas.length === 1 ? "persona" : "personas"
+              } seleccionadas?`}
+              onChange={setAfirmadorLote}
+              onRemove={() => setAfirmadorLote(null)}
+              allowReset
+              onReset={() => setAfirmadorLote("__sin-cambio")}
+            />
+            <AssignmentSelector
+              id="lote-casa"
+              label="Casa del Reino"
+              value={casaLote}
+              options={opcionesDeCasas(casas)}
+              currentName="Sin cambios"
+              canRemove={
+                casaLote !== "__sin-cambio"
+                  ? Boolean(casaLote)
+                  : personasSeleccionadas.some(
+                      (persona) => Boolean(persona.casa_reino_id)
+                    )
+              }
+              removalPrompt={`¿Quitar la asignación de Casa del Reino a ${seleccionadas.length} ${
+                seleccionadas.length === 1 ? "persona" : "personas"
+              } seleccionadas?`}
+              onChange={setCasaLote}
+              onRemove={() => setCasaLote(null)}
+              allowReset
+              onReset={() => setCasaLote("__sin-cambio")}
+            />
+            {resumenLote ? (
+              <p
+                aria-live="polite"
+                className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-950 sm:col-span-2"
               >
-                <option value="__sin-cambio">No cambiar</option>
-                <option value="__quitar">Quitar asignación</option>
-                {afirmadores.map((afirmador) => (
-                  <option key={afirmador.id} value={afirmador.id}>
-                    {afirmador.nombre || "Afirmador sin nombre"}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="min-w-0 flex-1 text-xs font-semibold text-stone-600">
-              Casa del Reino
-              <select
-                value={casaLote}
-                onChange={(event) => setCasaLote(event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
-              >
-                <option value="__sin-cambio">No cambiar</option>
-                <option value="__quitar">Quitar asignación</option>
-                {casas.map((casa) => (
-                  <option key={casa.id} value={casa.id}>
-                    {casa.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {resumenLote}
+              </p>
+            ) : null}
+            {errorLote ? (
+              <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800 sm:col-span-2">
+                {errorLote}
+              </p>
+            ) : null}
+            {mensajeLote ? (
+              <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 sm:col-span-2">
+                {mensajeLote}
+              </p>
+            ) : null}
             <button
               type="button"
               onClick={asignarEnLote}
-              disabled={asignandoLote}
-              className="min-h-11 shrink-0 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+              disabled={asignandoLote || !cambioLote}
+              className="min-h-11 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60 sm:col-span-2"
             >
               {asignandoLote
                 ? "Asignando..."
-                : `Asignar a ${seleccionadas.length} personas`}
+                : "Guardar asignación en lote"}
             </button>
           </div>
         </div>
@@ -630,7 +1016,8 @@ export function PersonasDelegacion({
           casas={casas}
           nombreAfirmador={nombreAfirmador(personaActiva.asignado_a_id)}
           nombreCasa={nombreCasa(personaActiva.casa_reino_id)}
-          cerrar={() => setPersonaActiva(null)}
+          alGuardar={actualizarPersonaAsignada}
+          cerrar={cerrarDialogo}
         />
       ) : null}
     </div>

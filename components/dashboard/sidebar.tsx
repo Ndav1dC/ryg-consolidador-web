@@ -43,6 +43,11 @@ const afirmadorItems: NavItem[] = [
 
 const liderCasaItems: NavItem[] = [
   {
+    id: "visitas-casa-reino",
+    href: "/casas-reino/visitas",
+    label: "Visitas pendientes",
+  },
+  {
     id: "nuevos",
     href: "/personas/nuevos",
     label: "Nuevos",
@@ -83,6 +88,12 @@ const adminItems: NavItem[] = [
     href: "/admin/casas",
     label: "Casas del Reino",
     descripcion: "Casas y responsables",
+  },
+  {
+    id: "visitas-casa-reino",
+    href: "/casas-reino/visitas",
+    label: "Visitas pendientes",
+    descripcion: "Visitas iniciales de las casas",
   },
   {
     id: "admin-seguimientos",

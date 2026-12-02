@@ -7,6 +7,9 @@ import {
   getActiveRole,
   getCurrentUserProfile,
 } from "@/lib/auth/get-user"
+import { crearVisitaInicialSiCorresponde } from "@/lib/data/casa-reino"
+import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 
 const ULTIMA_ETAPA_AFIRMADOR = 3
 const PRIMERA_ETAPA_LIDER_CASA = 4
@@ -115,6 +118,7 @@ function revalidateSeguimientos(personaId: string) {
   revalidatePath("/admin")
   revalidatePath("/admin/personas")
   revalidatePath("/admin/casas")
+  revalidatePath("/casas-reino/visitas")
 }
 
 function validarEtapaPorRol(rolActivo: string, paso: number) {
@@ -161,6 +165,11 @@ async function confirmarVisita(formData: FormData) {
   if (rolActivo === "lider_casa_reino") {
     throw new Error(
       "La confirmación de visitas corresponde al proceso del afirmador."
+    )
+  }
+  if (rolActivo === "afirmador") {
+    throw new Error(
+      "La visita de Casa del Reino se consulta desde la Etapa 3 y no se modifica desde seguimientos."
     )
   }
 
@@ -272,7 +281,12 @@ export async function createSeguimientoAction(formData: FormData) {
   }
   if (!paso) throw new Error("La etapa es obligatoria.")
 
-  const resultado = paso === 3 ? "asignado" : resultadoFormulario
+  const resultado =
+    rolActivo === "afirmador"
+      ? "acompanamiento"
+      : paso === 3
+        ? "asignado"
+        : resultadoFormulario
   validarEtapaPorRol(rolActivo, paso)
 
   if (!tipo || !fecha) {
@@ -281,7 +295,7 @@ export async function createSeguimientoAction(formData: FormData) {
 
   const { data: persona, error: personaConsultaError } = await supabase
     .from("personas")
-    .select("id, etapa_actual, asignado_a_id")
+    .select("id, etapa_actual, asignado_a_id, casa_reino_id")
     .eq("id", personaId)
     .single()
 
@@ -290,13 +304,28 @@ export async function createSeguimientoAction(formData: FormData) {
     throw new Error("No se encontró la persona seleccionada.")
   }
 
-  const etapaActualPersona = Number(persona.etapa_actual) || 1
   if (
     rolActivo === "afirmador" &&
-    etapaActualPersona > ULTIMA_ETAPA_AFIRMADOR
+    persona.asignado_a_id !== usuario.id
+  ) {
+    throw new Error("Solo puedes gestionar personas asignadas a ti.")
+  }
+
+  const etapaActualPersona =
+    rolActivo === "afirmador"
+      ? normalizarEtapaAfirmador(persona.etapa_actual)
+      : Number(persona.etapa_actual) || 1
+  if (
+    rolActivo === "afirmador" &&
+    (paso !== 3 || tipo !== "acompanamiento")
   ) {
     throw new Error(
-      "Esta persona ya pasó las etapas correspondientes al afirmador."
+      "Las Etapas 1 y 2 se completan desde la ficha de la persona."
+    )
+  }
+  if (rolActivo === "afirmador" && etapaActualPersona !== 3) {
+    throw new Error(
+      "No puedes registrar acompañamiento antes de completar las Etapas 1 y 2."
     )
   }
   if (
@@ -306,6 +335,57 @@ export async function createSeguimientoAction(formData: FormData) {
     throw new Error(
       "Esta persona todavía no ha sido entregada al Líder de Casa del Reino."
     )
+  }
+
+  if (rolActivo === "lider_casa_reino") {
+    if (!persona.casa_reino_id) {
+      throw new Error("La persona no tiene una Casa del Reino asignada.")
+    }
+
+    const { data: casa, error: casaError } = await supabase
+      .from("casas_reino")
+      .select("id")
+      .eq("id", persona.casa_reino_id)
+      .eq("lider_responsable_id", usuario.id)
+      .maybeSingle()
+
+    if (casaError || !casa) {
+      console.error("Error validando Casa del Reino del líder:", casaError)
+      throw new Error("Solo el líder responsable puede gestionar esta persona.")
+    }
+
+    if (paso === 4 || paso === 5) {
+      const { data: visitaCasa, error: visitaCasaError } = await supabase
+        .from("visitas_casa_reino")
+        .select("estado, causa_no_visita, dias_extra_lider_hasta")
+        .eq("persona_id", personaId)
+        .maybeSingle()
+
+      if (visitaCasaError) {
+        console.error(
+          "Error verificando la visita inicial de Casa del Reino:",
+          visitaCasaError
+        )
+        throw new Error("No se pudo verificar el estado de la visita inicial.")
+      }
+
+      if (visitaCasa?.estado === "pendiente") {
+        throw new Error(
+          "Completa o reporta la visita inicial antes de continuar a la siguiente etapa."
+        )
+      }
+
+      if (
+        visitaCasa?.estado === "no_realizada" &&
+        visitaCasa.causa_no_visita === "lider" &&
+        visitaCasa.dias_extra_lider_hasta &&
+        fechaClaveBogota(new Date()) <= visitaCasa.dias_extra_lider_hasta
+      ) {
+        throw new Error(
+          `Debes esperar hasta después del ${visitaCasa.dias_extra_lider_hasta} para continuar.`
+        )
+      }
+    }
   }
 
   const discipuladoResumen =
@@ -355,7 +435,11 @@ export async function createSeguimientoAction(formData: FormData) {
   if (paso === 2 && resultado !== "sí" && resultado !== "no") {
     throw new Error("Debes indicar si asistió nuevamente al culto.")
   }
-  if (paso === 3 && (!casa || !lider)) {
+  if (
+    paso === 3 &&
+    rolActivo !== "afirmador" &&
+    (!casa || !lider)
+  ) {
     throw new Error("Debes indicar la casa y el líder responsable.")
   }
 
@@ -417,22 +501,7 @@ export async function createSeguimientoAction(formData: FormData) {
     )
   }
 
-  if (paso === 1 && !persona.asignado_a_id) {
-    const { error: asignarError } = await supabase
-      .from("personas")
-      .update({
-        asignado_a_id: usuario.id,
-        estado_consolidacion: "pendiente",
-        etapa_actual: 1,
-      })
-      .eq("id", personaId)
-    if (asignarError) {
-      console.error("Error asignando persona al afirmador:", asignarError)
-      throw new Error("No se pudo asignar la persona al afirmador.")
-    }
-  }
-
-  if (paso === 3 && lider && casa) {
+  if (paso === 3 && rolActivo !== "afirmador" && lider && casa) {
     const { data: liderData, error: liderError } = await supabase
       .from("usuarios")
       .select("id")
@@ -465,19 +534,50 @@ export async function createSeguimientoAction(formData: FormData) {
       )
     }
 
-    const { data: personaAsignada, error: asignarCasaError } = await supabase
-      .from("personas")
-      .update({
-        asignado_a_id: liderData.id,
-        casa_reino_id: casaData.id,
-      })
-      .eq("id", personaId)
-      .select("id, asignado_a_id, casa_reino_id")
-      .single()
+    if (rolActivo === "admin") {
+      const { error: asignarCasaError } = await supabase
+        .from("personas")
+        .update({
+          asignado_a_id: liderData.id,
+          casa_reino_id: casaData.id,
+        })
+        .eq("id", personaId)
 
-    if (asignarCasaError || !personaAsignada) {
-      console.error("Error asignando líder y casa:", asignarCasaError)
-      throw new Error("No se pudo asignar el líder y la casa.")
+      if (asignarCasaError) {
+        console.error("Error asignando líder y casa:", asignarCasaError)
+        throw new Error("No se pudo asignar el líder y la casa.")
+      }
+
+      const { data: llamadaContestada, error: llamadaError } = await supabase
+        .from("llamadas_afirmacion")
+        .select("realizada_at")
+        .eq("persona_id", personaId)
+        .eq("contesto", true)
+        .order("realizada_at", { ascending: true })
+        .limit(1)
+        .maybeSingle()
+
+      if (llamadaError) {
+        console.error(
+          "Error verificando llamada contestada al asignar Casa del Reino:",
+          llamadaError
+        )
+        throw new Error(
+          "Se asignó la Casa del Reino, pero no se pudo verificar si corresponde crear una visita."
+        )
+      }
+
+      if (llamadaContestada) {
+        await crearVisitaInicialSiCorresponde(
+          personaId,
+          casaData.id,
+          llamadaContestada.realizada_at
+        )
+      }
+    } else if (persona.casa_reino_id !== casaData.id) {
+      throw new Error(
+        "Un administrador debe asignar primero la Casa del Reino a la persona."
+      )
     }
   }
 
@@ -499,6 +599,10 @@ export async function createSeguimientoAction(formData: FormData) {
           .filter(Boolean)
           .join("\n")
       : observaciones
+  const estadoSeguimiento =
+    rolActivo === "afirmador"
+      ? "activo"
+      : estado || calculateEstado(paso)
 
   const { error: seguimientoError } = await supabase
     .from("seguimientos")
@@ -514,7 +618,7 @@ export async function createSeguimientoAction(formData: FormData) {
       lider,
       ministerio,
       nivel_discipulado: nivelValidado,
-      estado: estado || calculateEstado(paso),
+      estado: estadoSeguimiento,
     })
 
   if (seguimientoError) {
@@ -609,9 +713,15 @@ export async function createSeguimientoAction(formData: FormData) {
     }
   }
 
-  if (paso === 3) {
+  if (paso === 3 && rolActivo !== "afirmador") {
     siguienteEtapa = 4
     proximoPaso = "Etapa 4 - Iniciar discipulado (Nivel 1)"
+    estadoPersona = "activo"
+  }
+
+  if (paso === 3 && rolActivo === "afirmador") {
+    siguienteEtapa = 3
+    proximoPaso = "Etapa 3 - Acompañamiento semanal"
     estadoPersona = "activo"
   }
 

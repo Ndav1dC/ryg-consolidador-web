@@ -19,6 +19,11 @@ const baseNavItems: NavItem[] = [
   { href: "/seguimientos", label: "Seguimientos" },
 ]
 
+const liderNavItems: NavItem[] = [
+  { href: "/casas-reino/visitas", label: "Visitas" },
+  ...baseNavItems,
+]
+
 const numeroInvalidoItem: NavItem = {
   href: "/personas/numeros-invalidos",
   label: "Números inválidos",
@@ -29,6 +34,7 @@ const adminNavItems: NavItem[] = [
   { href: "/admin/personas", label: "Personas" },
   { href: "/admin/equipo", label: "Equipo" },
   { href: "/admin/casas", label: "Casas" },
+  { href: "/casas-reino/visitas", label: "Visitas" },
   { href: "/admin/seguimientos", label: "Seguimientos" },
   { href: "/admin/reportes", label: "Reportes" },
 ]
@@ -63,6 +69,10 @@ function esRutaActiva(pathname: string, href: string) {
     return pathname === href || pathname.startsWith(`${href}/`)
   }
 
+  if (href === "/casas-reino/visitas") {
+    return pathname === href || pathname.startsWith(`${href}/`)
+  }
+
   return pathname === href
 }
 
@@ -79,7 +89,7 @@ export function MobileNav({ userRol }: MobileNavProps) {
             numeroInvalidoItem,
             baseNavItems[2],
           ]
-        : baseNavItems
+        : liderNavItems
 
   return (
     <nav

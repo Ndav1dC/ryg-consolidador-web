@@ -10,6 +10,8 @@ import {
   diasCalendarioBogota,
   fechaClaveBogota,
 } from "@/lib/utils/agrupar-por-dia"
+import { crearVisitaInicialSiCorresponde } from "@/lib/data/casa-reino"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 
 type PersonaLlamadas = {
   id: string
@@ -17,6 +19,7 @@ type PersonaLlamadas = {
   asignado_at: string | null
   liberada_at: string | null
   etapa_actual: number | null
+  casa_reino_id: string | null
 }
 
 const MOTIVOS_LIBERACION = [
@@ -54,7 +57,9 @@ async function obtenerPersonaYValidarRol(personaId: string) {
   const supabase = await createClient()
   const { data: persona, error } = await supabase
     .from("personas")
-    .select("id, asignado_a_id, asignado_at, liberada_at, etapa_actual")
+    .select(
+      "id, asignado_a_id, asignado_at, liberada_at, etapa_actual, casa_reino_id"
+    )
     .eq("id", personaId)
     .maybeSingle()
 
@@ -125,6 +130,45 @@ function revalidarPersona(personaId: string) {
   revalidatePath("/admin/personas")
   revalidatePath("/admin")
   revalidatePath("/dashboard")
+  revalidatePath("/casas-reino/visitas")
+}
+
+export async function confirmarAsignacionAction(personaId: string) {
+  const { persona, supabase } = await obtenerPersonaYValidarRol(personaId)
+
+  if (normalizarEtapaAfirmador(persona.etapa_actual) !== 1) {
+    throw new Error("La asignación ya fue confirmada o la persona avanzó de etapa.")
+  }
+  if (!persona.asignado_a_id || !persona.casa_reino_id) {
+    throw new Error("Espera a que el administrador asigne al afirmador y la Casa del Reino.")
+  }
+
+  const { data: casa, error: casaError } = await supabase
+    .from("casas_reino")
+    .select("id")
+    .eq("id", persona.casa_reino_id)
+    .maybeSingle()
+
+  if (casaError || !casa) {
+    console.error("Error validando la Casa del Reino asignada:", casaError)
+    throw new Error("La Casa del Reino asignada no está disponible.")
+  }
+
+  const { error } = await supabase
+    .from("personas")
+    .update({
+      etapa_actual: 2,
+      estado_consolidacion: "activo",
+      proximo_paso: "Etapa 2 - Llamadas de afirmación",
+    })
+    .eq("id", personaId)
+
+  if (error) {
+    console.error("Error confirmando asignación de la persona:", error)
+    throw new Error("No se pudo confirmar la asignación.")
+  }
+
+  revalidarPersona(personaId)
 }
 
 export async function registrarLlamadaAction(
@@ -141,6 +185,9 @@ export async function registrarLlamadaAction(
     persona,
     supabase,
   } = await obtenerPersonaYValidarRol(personaId)
+  if (normalizarEtapaAfirmador(persona.etapa_actual) !== 2) {
+    throw new Error("Confirma la Etapa 1 antes de registrar llamadas.")
+  }
   const now = new Date()
   const { fechaHoy } = validarVentanaDeLlamadas(
     persona.asignado_at,
@@ -186,9 +233,9 @@ export async function registrarLlamadaAction(
     .update(
       contesto
         ? {
-            etapa_actual: Math.max(Number(persona.etapa_actual) || 1, 2),
+            etapa_actual: 3,
             estado_consolidacion: "activo",
-            proximo_paso: "Etapa 2 - Confirmar asistencia al culto",
+            proximo_paso: "Etapa 3 - Acompañamiento semanal",
             ultima_gestion_fecha: fechaHoy,
           }
         : {
@@ -202,6 +249,14 @@ export async function registrarLlamadaAction(
     console.error("Error actualizando etapa tras la llamada:", personaError)
     revalidarPersona(personaId)
     throw new Error("La llamada quedó registrada, pero no se pudo actualizar la etapa.")
+  }
+
+  if (contesto && persona.casa_reino_id) {
+    await crearVisitaInicialSiCorresponde(
+      personaId,
+      persona.casa_reino_id,
+      llamada.realizada_at
+    )
   }
 
   revalidarPersona(personaId)
@@ -230,6 +285,9 @@ export async function liberarPersonaAction(
     persona,
     supabase,
   } = await obtenerPersonaYValidarRol(personaId)
+  if (normalizarEtapaAfirmador(persona.etapa_actual) !== 2) {
+    throw new Error("Solo puedes liberar a una persona durante la Etapa 2.")
+  }
   const now = new Date()
   const llamadas = await obtenerLlamadasDePersona(personaId)
 
