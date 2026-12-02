@@ -73,6 +73,20 @@ export type CasaReino = {
   lider_responsable_id: string | null
 }
 
+export type NotificacionCasaReino = {
+  id: string
+  usuario_id: string
+  tipo: string
+  titulo: string
+  mensaje: string
+  href: string
+  leida_at: string | null
+  creada_at: string
+  vence_at: string | null
+  persona_id: string | null
+  seguimiento_id: string | null
+}
+
 export type LlamadaAfirmacion = {
   id: string
   persona_id: string
@@ -105,6 +119,7 @@ export type VisitaCasaReino = {
   casa_reino_id: string
   lider_id: string
   fecha_limite: string
+  programada_para: string | null
   plazo_extendido: boolean
   estado: EstadoVisitaCasaReino
   visitado_at: string | null
@@ -113,6 +128,7 @@ export type VisitaCasaReino = {
   que_se_llevo: string | null
   que_ocurrio: string | null
   motivo_no_visita: string | null
+  nota_aplazamiento: string | null
   causa_no_visita: CausaNoVisita | null
   dias_extra_lider_hasta: string | null
   created_at: string
@@ -150,10 +166,53 @@ export type CasaReinoAdminDatabase = {
   public: {
     Tables: {
       personas: AdminTable<
-        Pick<Persona, "id" | "casa_reino_id" | "liberada_at">,
+        Pick<
+          Persona,
+          | "id"
+          | "nombre_completo"
+          | "casa_reino_id"
+          | "liberada_at"
+          | "asignado_a_id"
+        >,
         Pick<Persona, "id"> &
-          Partial<Pick<Persona, "casa_reino_id" | "liberada_at">>,
-        Partial<Pick<Persona, "casa_reino_id" | "liberada_at">>
+          Partial<
+            Pick<
+              Persona,
+              | "nombre_completo"
+              | "casa_reino_id"
+              | "liberada_at"
+              | "asignado_a_id"
+            >
+          >,
+        Partial<
+          Pick<
+            Persona,
+            | "nombre_completo"
+            | "casa_reino_id"
+            | "liberada_at"
+            | "asignado_a_id"
+          >
+        >
+      >
+      usuarios: AdminTable<
+        Pick<Usuario, "id" | "nombre" | "rol"> & { roles: string[] | null },
+        Pick<Usuario, "id"> &
+          Partial<Pick<Usuario, "nombre" | "rol"> & { roles: string[] | null }>,
+        Partial<Pick<Usuario, "nombre" | "rol"> & { roles: string[] | null }>
+      >
+      notificaciones: AdminTable<
+        NotificacionCasaReino,
+        Pick<
+          NotificacionCasaReino,
+          "usuario_id" | "tipo" | "titulo" | "mensaje" | "href"
+        > &
+          Partial<
+            Omit<
+              NotificacionCasaReino,
+              "usuario_id" | "tipo" | "titulo" | "mensaje" | "href"
+            >
+          >,
+        Partial<Omit<NotificacionCasaReino, "id" | "creada_at">>
       >
       casas_reino: AdminTable<
         CasaReino,

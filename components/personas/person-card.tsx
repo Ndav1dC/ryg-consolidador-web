@@ -4,9 +4,10 @@ import type { PersonaListItem } from "@/lib/data/personas"
 
 type PersonCardProps = {
   persona: PersonaListItem
+  etiqueta?: string
 }
 
-export function PersonCard({ persona }: PersonCardProps) {
+export function PersonCard({ persona, etiqueta }: PersonCardProps) {
   if (!persona?.id) return null
 
   return (
@@ -25,6 +26,11 @@ export function PersonCard({ persona }: PersonCardProps) {
               {persona.nombre_completo}
             </h3>
             <StatusBadge status={persona.estado_consolidacion} />
+            {etiqueta ? (
+              <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800">
+                {etiqueta}
+              </span>
+            ) : null}
           </div>
 
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-600">

@@ -233,7 +233,9 @@ export async function getPersonas(
 
 export type PersonaNueva = PersonaListItem & {
   afirmador_nombre?: string | null
+  visita_id?: string | null
   visita_fecha_limite?: string | null
+  visita_programada_para?: string | null
 }
 
 export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
@@ -289,9 +291,10 @@ export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
 
     const { data: visitas, error: visitasError } = await supabase
       .from("visitas_casa_reino")
-      .select("persona_id, estado, fecha_limite, created_at")
+      .select("id, persona_id, fecha_limite, programada_para")
       .in("persona_id", personaIds)
-      .order("created_at", { ascending: false })
+      .eq("estado", "pendiente")
+      .order("fecha_limite", { ascending: true })
 
     if (visitasError) {
       console.error("Error cargando visitas de los nuevos:", visitasError)
@@ -300,20 +303,21 @@ export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
 
     const visitaPorPersona = new Map<
       string,
-      { estado: string; fecha_limite: string }
+      { id: string; fecha_limite: string; programada_para: string | null }
     >()
     for (const visita of visitas ?? []) {
       const actual = visitaPorPersona.get(visita.persona_id)
       if (!actual) {
         visitaPorPersona.set(visita.persona_id, {
-          estado: visita.estado,
+          id: visita.id,
           fecha_limite: visita.fecha_limite,
+          programada_para: visita.programada_para,
         })
       }
     }
 
     const personasPendientes = personas.filter(
-      (persona) => visitaPorPersona.get(persona.id)?.estado !== "realizada"
+      (persona) => visitaPorPersona.has(persona.id)
     )
     const afirmadorIds = [
       ...new Set(
@@ -343,14 +347,23 @@ export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
       }
     }
 
-    return personasPendientes.map((persona) => ({
-      ...persona,
-      afirmador_nombre: persona.asignado_a_id
-        ? afirmadorNombrePorId.get(persona.asignado_a_id) ?? "Afirmador"
-        : null,
-      visita_fecha_limite:
-        visitaPorPersona.get(persona.id)?.fecha_limite ?? null,
-    }))
+    return personasPendientes
+      .map((persona) => ({
+        ...persona,
+        afirmador_nombre: persona.asignado_a_id
+          ? afirmadorNombrePorId.get(persona.asignado_a_id) ?? "Afirmador"
+          : null,
+        visita_id: visitaPorPersona.get(persona.id)?.id ?? null,
+        visita_fecha_limite:
+          visitaPorPersona.get(persona.id)?.fecha_limite ?? null,
+        visita_programada_para:
+          visitaPorPersona.get(persona.id)?.programada_para ?? null,
+      }))
+      .sort((a, b) =>
+        (a.visita_fecha_limite ?? "").localeCompare(
+          b.visita_fecha_limite ?? ""
+        )
+      )
   }
 
   if (rolActivo !== "admin") return []

@@ -92,7 +92,10 @@ async function getAuthorizedUserForCasa(casaReinoId: string) {
   return
 }
 
-async function getVisitaPendiente(visitId: string) {
+async function getVisitaPendiente(
+  visitId: string,
+  permitirReintentoLider = false
+) {
   if (!isValidUUID(visitId)) {
     throw new Error("No se pudo identificar la visita.")
   }
@@ -101,7 +104,7 @@ async function getVisitaPendiente(visitId: string) {
   const { data, error } = await supabase
     .from("visitas_casa_reino")
     .select(
-      "id, persona_id, casa_reino_id, lider_id, fecha_limite, plazo_extendido, estado, visitado_at, duracion_minutos, quien_visito, que_se_llevo, que_ocurrio, motivo_no_visita, causa_no_visita, dias_extra_lider_hasta, created_at"
+      "id, persona_id, casa_reino_id, lider_id, fecha_limite, programada_para, plazo_extendido, estado, visitado_at, duracion_minutos, quien_visito, que_se_llevo, que_ocurrio, motivo_no_visita, nota_aplazamiento, causa_no_visita, dias_extra_lider_hasta, created_at"
     )
     .eq("id", visitId)
     .maybeSingle()
@@ -113,7 +116,14 @@ async function getVisitaPendiente(visitId: string) {
   if (!data) {
     throw new Error("No se encontró la visita.")
   }
-  if (data.estado !== "pendiente") {
+  if (
+    data.estado !== "pendiente" &&
+    !(
+      permitirReintentoLider &&
+      data.estado === "no_realizada" &&
+      data.causa_no_visita === "lider"
+    )
+  ) {
     throw new Error("La visita ya fue reportada.")
   }
 
@@ -150,25 +160,37 @@ async function getReporteAbierto(reportId: string) {
 
 function revalidarCasa(personaId?: string) {
   revalidatePath("/casas-reino/visitas")
+  revalidatePath("/personas/nuevos")
   revalidatePath("/personas")
   if (personaId) revalidatePath(`/personas/${personaId}`)
 }
 
-export async function aplazarVisitaCasaReinoAction(visitId: string) {
+export async function aplazarVisitaCasaReinoAction(
+  visitId: string,
+  notaIngresada: string
+) {
   const { visita, supabase } = await getVisitaPendiente(visitId)
   await getAuthorizedUserForCasa(visita.casa_reino_id)
 
+  if (typeof notaIngresada !== "string") {
+    throw new Error("Escribe una nota para el aplazamiento.")
+  }
+  const nota = notaIngresada.trim()
+  if (nota.length < 5 || nota.length > 2000) {
+    throw new Error("La nota del aplazamiento debe tener entre 5 y 2000 caracteres.")
+  }
   if (visita.plazo_extendido) {
     throw new Error("La visita ya recibió su única extensión de plazo.")
   }
 
   const hoy = fechaClaveBogota(new Date())
-  const fechaBase = hoy > visita.fecha_limite ? hoy : visita.fecha_limite
   const { data: updated, error } = await supabase
     .from("visitas_casa_reino")
     .update({
-      fecha_limite: sumarDiasHabiles(fechaBase, 5),
+      fecha_limite: sumarDiasHabiles(hoy, 5),
       plazo_extendido: true,
+      programada_para: null,
+      nota_aplazamiento: nota,
     })
     .eq("id", visita.id)
     .eq("estado", "pendiente")
@@ -187,11 +209,62 @@ export async function aplazarVisitaCasaReinoAction(visitId: string) {
   revalidarCasa(visita.persona_id)
 }
 
+export async function agendarVisitaCasaReinoAction(
+  visitId: string,
+  programadaPara: string
+) {
+  const { visita, supabase } = await getVisitaPendiente(visitId, true)
+  await getAuthorizedUserForCasa(visita.casa_reino_id)
+
+  if (
+    typeof programadaPara !== "string" ||
+    !isBogotaDateTime(programadaPara)
+  ) {
+    throw new Error("Selecciona una fecha y hora válidas para la visita.")
+  }
+
+  const fechaProgramada = programadaPara.slice(0, 10)
+  const fechaLimiteVigente =
+    visita.estado === "no_realizada" &&
+    visita.causa_no_visita === "lider" &&
+    visita.dias_extra_lider_hasta
+      ? visita.dias_extra_lider_hasta
+      : visita.fecha_limite
+  const instanteProgramado = new Date(`${programadaPara}:00-05:00`)
+
+  if (
+    fechaProgramada > fechaLimiteVigente ||
+    instanteProgramado.getTime() <= Date.now()
+  ) {
+    throw new Error(
+      `La visita debe agendarse en una fecha futura y hasta el ${fechaLimiteVigente}.`
+    )
+  }
+
+  const { data: updated, error } = await supabase
+    .from("visitas_casa_reino")
+    .update({ programada_para: instanteProgramado.toISOString() })
+    .eq("id", visita.id)
+    .eq("estado", visita.estado)
+    .select("id")
+    .maybeSingle()
+
+  if (error) {
+    console.error("Error agendando visita de Casa del Reino:", error)
+    throw new Error("No se pudo agendar la visita.")
+  }
+  if (!updated) {
+    throw new Error("La visita cambió de estado y ya no se puede agendar.")
+  }
+
+  revalidarCasa(visita.persona_id)
+}
+
 export async function registrarVisitaCasaReinoAction(
   visitId: string,
   input: ReporteVisitaInput
 ) {
-  const { visita, supabase } = await getVisitaPendiente(visitId)
+  const { visita, supabase } = await getVisitaPendiente(visitId, true)
   await getAuthorizedUserForCasa(visita.casa_reino_id)
 
   if (
@@ -212,6 +285,10 @@ export async function registrarVisitaCasaReinoAction(
   const queSeLlevo = input.queSeLlevo.trim()
   const queOcurrio = input.queOcurrio.trim()
   const motivoNoVisita = input.motivoNoVisita.trim()
+
+  if (visita.estado === "no_realizada" && input.estado !== "realizada") {
+    throw new Error("Debes completar la visita para levantar el bloqueo del líder.")
+  }
 
   if (
     quienVisito.length > 200 ||
@@ -246,7 +323,7 @@ export async function registrarVisitaCasaReinoAction(
     : null
   const diasExtra =
     causaNoVisita === "lider"
-      ? sumarDiasHabiles(fechaClaveBogota(new Date()), 2)
+      ? sumarDiasHabiles(fechaClaveBogota(new Date()), 3)
       : null
   const { data: updated, error } = await supabase
     .from("visitas_casa_reino")
@@ -265,9 +342,11 @@ export async function registrarVisitaCasaReinoAction(
         input.estado === "no_realizada" ? motivoNoVisita : null,
       causa_no_visita: causaNoVisita,
       dias_extra_lider_hasta: diasExtra,
+      programada_para:
+        input.estado === "no_realizada" ? null : visita.programada_para,
     })
     .eq("id", visita.id)
-    .eq("estado", "pendiente")
+    .eq("estado", visita.estado)
     .select("id")
     .maybeSingle()
 

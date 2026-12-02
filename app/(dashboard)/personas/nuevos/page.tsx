@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { Topbar } from "@/components/dashboard/topbar"
+import { AgendarVisitaForm } from "@/components/casas-reino/visitas-pendientes"
 import { PersonCard } from "@/components/personas/person-card"
 import { PersonsSearch } from "@/components/personas/persons-search"
 import {
@@ -7,6 +8,7 @@ import {
   getCurrentUserProfile,
 } from "@/lib/auth/get-user"
 import { getPersonasNuevas } from "@/lib/data/personas"
+import { obtenerSemaforoVisitaCasaReino } from "@/lib/utils/semaforo-visita-casa-reino"
 
 function formatFechaLimite(fecha: string | null | undefined) {
   if (!fecha) return "Sin fecha límite registrada"
@@ -20,6 +22,40 @@ function formatFechaLimite(fecha: string | null | undefined) {
     year: "numeric",
     timeZone: "America/Bogota",
   }).format(date)
+}
+
+function formatFechaHora(fecha: string | null | undefined) {
+  if (!fecha) return null
+  const date = new Date(fecha)
+  if (Number.isNaN(date.getTime())) return null
+
+  return new Intl.DateTimeFormat("es-CO", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "America/Bogota",
+  }).format(date)
+}
+
+function SemaforoVisita({ fechaLimite }: { fechaLimite: string }) {
+  const plazo = obtenerSemaforoVisitaCasaReino({
+    fecha_limite: fechaLimite,
+    estado: "pendiente",
+    causa_no_visita: null,
+    dias_extra_lider_hasta: null,
+  })
+
+  return (
+    <span
+      className={`mt-4 inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${plazo.style}`}
+    >
+      <span className={`h-2 w-2 rounded-full ${plazo.marker}`} />
+      {plazo.label}
+    </span>
+  )
 }
 
 export default async function NuevosPage() {
@@ -55,7 +91,7 @@ export default async function NuevosPage() {
 
               <p className="mt-1 text-sm text-stone-500">
                 {esLiderCasa
-                  ? "Personas de tus casas con una visita pendiente o aún no realizada."
+                  ? "Personas de tus casas con una visita pendiente."
                   : "Toma una persona para iniciar el proceso de consolidación."}
               </p>
             </div>
@@ -98,13 +134,37 @@ export default async function NuevosPage() {
                           {formatFechaLimite(persona.visita_fecha_limite)}
                         </dd>
                       </div>
+                      {persona.visita_programada_para ? (
+                        <div>
+                          <dt className="inline font-semibold text-stone-800">
+                            Agendada para:{" "}
+                          </dt>
+                          <dd className="inline">
+                            {formatFechaHora(persona.visita_programada_para)}
+                          </dd>
+                        </div>
+                      ) : null}
                     </dl>
-                    <Link
-                      href={`/personas/${persona.id}`}
-                      className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700"
-                    >
-                      Abrir ficha
-                    </Link>
+                    {persona.visita_fecha_limite ? (
+                      <SemaforoVisita
+                        fechaLimite={persona.visita_fecha_limite}
+                      />
+                    ) : null}
+                    <div className="mt-5 flex flex-wrap gap-2">
+                      {persona.visita_id && persona.visita_fecha_limite ? (
+                        <AgendarVisitaForm
+                          visitaId={persona.visita_id}
+                          programadaPara={persona.visita_programada_para ?? null}
+                          fechaLimiteVigente={persona.visita_fecha_limite}
+                        />
+                      ) : null}
+                      <Link
+                        href={`/personas/${persona.id}`}
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700"
+                      >
+                        Abrir ficha
+                      </Link>
+                    </div>
                   </article>
                 ) : (
                   <PersonCard key={persona.id} persona={persona} />

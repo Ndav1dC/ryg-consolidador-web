@@ -8,7 +8,6 @@ import {
   getCurrentUserProfile,
 } from "@/lib/auth/get-user"
 import { crearVisitaInicialSiCorresponde } from "@/lib/data/casa-reino"
-import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
 import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 
 const ULTIMA_ETAPA_AFIRMADOR = 3
@@ -354,37 +353,39 @@ export async function createSeguimientoAction(formData: FormData) {
       throw new Error("Solo el líder responsable puede gestionar esta persona.")
     }
 
-    if (paso === 4 || paso === 5) {
-      const { data: visitaCasa, error: visitaCasaError } = await supabase
-        .from("visitas_casa_reino")
-        .select("estado, causa_no_visita, dias_extra_lider_hasta")
-        .eq("persona_id", personaId)
-        .maybeSingle()
+  }
 
-      if (visitaCasaError) {
-        console.error(
-          "Error verificando la visita inicial de Casa del Reino:",
-          visitaCasaError
-        )
-        throw new Error("No se pudo verificar el estado de la visita inicial.")
-      }
+  if (
+    (rolActivo === "lider_casa_reino" || rolActivo === "admin") &&
+    (paso === 4 || paso === 5)
+  ) {
+    const { data: visitaCasa, error: visitaCasaError } = await supabase
+      .from("visitas_casa_reino")
+      .select("estado, causa_no_visita")
+      .eq("persona_id", personaId)
+      .maybeSingle()
 
-      if (visitaCasa?.estado === "pendiente") {
-        throw new Error(
-          "Completa o reporta la visita inicial antes de continuar a la siguiente etapa."
-        )
-      }
+    if (visitaCasaError) {
+      console.error(
+        "Error verificando la visita inicial de Casa del Reino:",
+        visitaCasaError
+      )
+      throw new Error("No se pudo verificar el estado de la visita inicial.")
+    }
 
-      if (
-        visitaCasa?.estado === "no_realizada" &&
-        visitaCasa.causa_no_visita === "lider" &&
-        visitaCasa.dias_extra_lider_hasta &&
-        fechaClaveBogota(new Date()) <= visitaCasa.dias_extra_lider_hasta
-      ) {
-        throw new Error(
-          `Debes esperar hasta después del ${visitaCasa.dias_extra_lider_hasta} para continuar.`
-        )
-      }
+    if (visitaCasa?.estado === "pendiente") {
+      throw new Error(
+        "Completa o reporta la visita inicial antes de continuar a la siguiente etapa."
+      )
+    }
+
+    if (
+      visitaCasa?.estado === "no_realizada" &&
+      visitaCasa.causa_no_visita === "lider"
+    ) {
+      throw new Error(
+        "El líder debe completar la visita antes de que la persona pueda continuar."
+      )
     }
   }
 

@@ -66,7 +66,15 @@ export default async function PersonasPage() {
           <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {personas.length > 0 ? (
               personas.map((persona) => (
-                <PersonCard key={persona.id} persona={persona} />
+                <PersonCard
+                  key={persona.id}
+                  persona={persona}
+                  etiqueta={
+                    esLiderCasa && persona.etapa_actual === 2
+                      ? "En llamadas"
+                      : undefined
+                  }
+                />
               ))
             ) : (
               <div className="rounded-3xl border border-dashed border-stone-300 bg-stone-50 p-8 text-sm text-stone-500 md:col-span-2 xl:col-span-3">
