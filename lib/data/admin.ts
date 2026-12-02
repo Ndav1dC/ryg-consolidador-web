@@ -11,7 +11,7 @@ export type AdminSummary = {
   personasConsolidadas: number
   personasSinAsignar: number
   seguimientosPendientes: number
-  casasAvivamiento: number
+  casasReino: number
   usuariosActivos: number
   porEtapa: {
     etapa: number
@@ -79,7 +79,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
       .eq("estado", "pendiente"),
 
     supabase
-      .from("casas_avivamiento")
+      .from("casas_reino")
       .select("id", { count: "exact", head: true }),
 
     // El esquema compartido no tiene una columna usuarios.activo.
@@ -96,7 +96,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     { nombre: "personas consolidadas", resultado: consolidadasResult },
     { nombre: "personas sin asignar", resultado: sinAsignarResult },
     { nombre: "seguimientos pendientes", resultado: seguimientosResult },
-    { nombre: "Casas de Avivamiento", resultado: casasResult },
+    { nombre: "Casas del Reino", resultado: casasResult },
     { nombre: "usuarios", resultado: usuariosResult },
   ]
 
@@ -133,7 +133,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
   const etapas = [
     { etapa: 1, label: "Primera llamada" },
     { etapa: 2, label: "Asistencia al culto" },
-    { etapa: 3, label: "Casa de Avivamiento" },
+    { etapa: 3, label: "Casa del Reino" },
     { etapa: 4, label: "Discipulado" },
     { etapa: 5, label: "Consolidación" },
   ].map((item) => ({
@@ -150,7 +150,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     personasConsolidadas: consolidadasResult.count ?? 0,
     personasSinAsignar: sinAsignarResult.count ?? 0,
     seguimientosPendientes: seguimientosResult.count ?? 0,
-    casasAvivamiento: casasResult.count ?? 0,
+    casasReino: casasResult.count ?? 0,
     usuariosActivos: usuariosResult.count ?? 0,
     porEtapa: etapas,
   }

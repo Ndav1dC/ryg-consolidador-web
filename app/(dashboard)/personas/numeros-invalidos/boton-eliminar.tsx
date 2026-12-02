@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { eliminarNumeroInvalidoAction } from "./actions"
+import { eliminarPersonaAction } from "./actions"
 
 interface BotonEliminarProps {
   personaId: string
@@ -29,7 +29,7 @@ export function BotonEliminar({
     formData.append("persona_id", personaId)
 
     try {
-      await eliminarNumeroInvalidoAction(formData)
+      await eliminarPersonaAction(formData)
       router.refresh()
     } catch (error) {
       const mensaje =

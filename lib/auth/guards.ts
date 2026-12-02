@@ -1,6 +1,8 @@
 import "server-only"
 import { redirect } from "next/navigation"
 import { getCurrentUserProfile } from "./get-user"
+import { normalizeUserRoles } from "./roles"
+import type { UserRole } from "@/types/user-role"
 
 export async function requireAuth() {
   const user = await getCurrentUserProfile()
@@ -12,7 +14,7 @@ export async function requireAuth() {
   return user
 }
 
-export async function requireRole(role: string | string[]) {
+export async function requireRole(role: UserRole | UserRole[]) {
   const user = await getCurrentUserProfile()
   
   if (!user) {
@@ -40,22 +42,14 @@ export async function requireRole(role: string | string[]) {
   return user
 }
 
-// Función para obtener el rol activo (cliente)
-export function getRolActivo(): string {
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem('rol_activo') || 'consolidador'
-  }
-  return 'consolidador'
-}
-
 // Función para obtener roles del usuario
-export function getRolesUsuario(roles: string[]): string[] {
-  return roles || []
+export function getRolesUsuario(roles: string[]): UserRole[] {
+  return normalizeUserRoles(roles)
 }
 
 // Verificar si el usuario tiene un rol específico
-export function hasRole(roles: string[], role: string): boolean {
-  return roles.includes(role)
+export function hasRole(roles: string[], role: UserRole): boolean {
+  return getRolesUsuario(roles).includes(role)
 }
 
 // Verificar si el usuario tiene múltiples roles

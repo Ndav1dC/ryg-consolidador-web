@@ -3,31 +3,11 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { cookies } from "next/headers"
-
-function obtenerRoles(usuario: {
-  rol?: string | null
-  roles?: string[] | null
-}) {
-  const roles = Array.isArray(usuario.roles)
-    ? usuario.roles
-        .filter(
-          (rol): rol is string =>
-            typeof rol === "string" &&
-            rol.trim().length > 0
-        )
-        .map((rol) => rol.trim())
-    : []
-
-  if (roles.length > 0) {
-    return Array.from(new Set(roles))
-  }
-
-  if (usuario.rol) {
-    return [usuario.rol]
-  }
-
-  return ["consolidador"]
-}
+import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import {
+  normalizeUserRole,
+  normalizeUserRoles,
+} from "@/lib/auth/roles"
 
 function obtenerRutaInicial(roles: string[]) {
   if (roles.includes("admin")) {
@@ -85,8 +65,15 @@ export async function loginAction(formData: FormData) {
     )
   }
 
-  const roles = obtenerRoles(usuario)
+  const roles = normalizeUserRoles(usuario.roles, usuario.rol)
+
+  if (roles.length === 0) {
+    await supabase.auth.signOut()
+    redirect("/login?error=El%20usuario%20no%20tiene%20un%20rol%20permitido")
+  }
+
   const rutaInicial = obtenerRutaInicial(roles)
+  const rolInicial = roles.includes("admin") ? "admin" : roles[0]
 
   const userData = {
     id: usuario.id,
@@ -110,7 +97,7 @@ export async function loginAction(formData: FormData) {
 
   cookieStore.set(
     "rol_activo",
-    roles[0] || "consolidador",
+    rolInicial,
     {
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
@@ -121,6 +108,29 @@ export async function loginAction(formData: FormData) {
   )
 
   redirect(rutaInicial)
+}
+
+export async function setActiveRoleAction(role: string) {
+  const currentUser = await getCurrentUserProfile()
+
+  if (!currentUser) {
+    throw new Error("Debes iniciar sesión para cambiar de rol.")
+  }
+
+  const normalizedRole = normalizeUserRole(role)
+
+  if (!normalizedRole || !currentUser.profile.roles.includes(normalizedRole)) {
+    throw new Error("No tienes permiso para activar ese rol.")
+  }
+
+  const cookieStore = await cookies()
+  cookieStore.set("rol_activo", normalizedRole, {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7,
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  })
 }
 
 export async function logoutAction() {

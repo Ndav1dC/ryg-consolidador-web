@@ -1,9 +1,11 @@
-import { cookies } from "next/headers"
 import Link from "next/link"
 
 import { Topbar } from "@/components/dashboard/topbar"
 import { SeguimientoItemCard } from "@/components/personas/seguimiento-item"
-import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 import {
   getPersonaById,
   getPersonas,
@@ -40,36 +42,6 @@ function formatDate(value?: string | null) {
   }).format(date)
 }
 
-function getRolActivo(roles: string[], cookieRole?: string) {
-  if (
-    cookieRole === "lider_casa" &&
-    roles.includes("lider_casa")
-  ) {
-    return "lider_casa"
-  }
-
-  if (
-    cookieRole === "consolidador" &&
-    roles.includes("consolidador")
-  ) {
-    return "consolidador"
-  }
-
-  if (cookieRole === "admin" && roles.includes("admin")) {
-    return "admin"
-  }
-
-  if (roles.includes("lider_casa")) {
-    return "lider_casa"
-  }
-
-  if (roles.includes("admin")) {
-    return "admin"
-  }
-
-  return "consolidador"
-}
-
 function ordenarSeguimientos(
   items: Awaited<ReturnType<typeof getSeguimientosByPersonaId>>
 ) {
@@ -91,7 +63,7 @@ function ordenarSeguimientos(
 function getEtapaLabel(paso: number | null) {
   if (paso === 1) return "Etapa 1 · Primera llamada"
   if (paso === 2) return "Etapa 2 · Asistencia al culto"
-  if (paso === 3) return "Etapa 3 · Casa de Avivamiento"
+  if (paso === 3) return "Etapa 3 · Casa del Reino"
   if (paso === 4) return "Etapa 4 · Discipulado"
   if (paso === 5) return "Etapa 5 · Departamento y consolidación"
 
@@ -111,12 +83,7 @@ export default async function SeguimientosPage({
   }
 
   const roles = userData.profile?.roles || []
-  const cookieStore = await cookies()
-
-  const rolActivo = getRolActivo(
-    roles,
-    cookieStore.get("rol_activo")?.value
-  )
+  const rolActivo = await getActiveRole(roles)
 
   const personas = await getPersonas()
 
@@ -136,11 +103,11 @@ export default async function SeguimientosPage({
       : []
 
   const tituloRol =
-    rolActivo === "lider_casa"
-      ? "Líder de Casa"
+    rolActivo === "lider_casa_reino"
+      ? "Líder de Casa del Reino"
       : rolActivo === "admin"
         ? "Administrador"
-        : "Consolidador"
+        : "Afirmador"
 
   return (
     <main>

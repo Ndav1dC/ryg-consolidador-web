@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import { usePathname, useRouter } from "next/navigation"
 
 type Props = {
@@ -10,8 +10,8 @@ type Props = {
 }
 
 const roleLabels: Record<string, string> = {
-  consolidador: "Consolidador",
-  lider_casa: "Líder Casa",
+  afirmador: "Afirmador",
+  lider_casa_reino: "Líder de Casa del Reino",
   admin: "Administrador",
 }
 
@@ -21,16 +21,11 @@ export function RoleSwitcher({
   onRolChange,
 }: Props) {
   const [isOpen, setIsOpen] = useState(false)
-  const [mounted, setMounted] = useState(false)
   const [isPending, startTransition] = useTransition()
   const router = useRouter()
   const pathname = usePathname()
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  if (!mounted || roles.length <= 1) {
+  if (roles.length <= 1) {
     return null
   }
 

@@ -1,9 +1,11 @@
 import Link from "next/link"
-import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 import { corregirYReactivarNumeroAction } from "./actions"
-import { BotonEliminar } from "./boton-eliminar"
 
 type PersonaNumeroInvalido = {
   id: string
@@ -52,29 +54,19 @@ function formatearFecha(fecha: string | null | undefined) {
 
 export default async function NumerosInvalidosPage() {
   const supabase = await createClient()
+  const currentUser = await getCurrentUserProfile()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
+  if (!currentUser) {
     redirect("/login")
   }
 
-  const { data: usuario, error: usuarioError } = await supabase
-    .from("usuarios")
-    .select("id, roles")
-    .eq("auth_id", user.id)
-    .single()
+  const usuario = currentUser.profile
+  const rolActivo = await getActiveRole(usuario.roles)
 
-  const cookieStore = await cookies()
-  const rolActivo = cookieStore.get("rol_activo")?.value
-
-  const esConsolidadorActivo =
-    rolActivo === "consolidador" &&
-    usuario?.roles?.includes("consolidador")
-
-  if (usuarioError || !usuario || !esConsolidadorActivo) {
+  if (
+    rolActivo !== "afirmador" ||
+    !usuario.roles.includes("afirmador")
+  ) {
     redirect("/personas")
   }
 
@@ -82,7 +74,7 @@ export default async function NumerosInvalidosPage() {
     await supabase
       .from("seguimientos")
       .select("persona_id, fecha")
-      .eq("consolidador_id", usuario.id)
+      .eq("afirmador_id", usuario.id)
       .eq("resultado", "numero_invalido")
       .order("fecha", { ascending: false })
 
@@ -255,12 +247,6 @@ export default async function NumerosInvalidosPage() {
                         </div>
                       </form>
 
-                      <BotonEliminar
-                        personaId={persona.id}
-                        nombrePersona={
-                          persona.nombre_completo
-                        }
-                      />
                     </div>
                   </div>
                 </article>

@@ -18,7 +18,7 @@ type NavItem = {
   descripcion?: string
 }
 
-const consolidadorItems: NavItem[] = [
+const afirmadorItems: NavItem[] = [
   {
     id: "nuevos",
     href: "/personas/nuevos",
@@ -76,12 +76,12 @@ const adminItems: NavItem[] = [
     id: "admin-equipo",
     href: "/admin/equipo",
     label: "Equipo",
-    descripcion: "Consolidadores y líderes",
+    descripcion: "Afirmadores y líderes",
   },
   {
     id: "admin-casas",
     href: "/admin/casas",
-    label: "Casas de Avivamiento",
+    label: "Casas del Reino",
     descripcion: "Casas y responsables",
   },
   {
@@ -139,13 +139,13 @@ export function Sidebar({
   const pathname = usePathname()
 
   const esAdminActivo = userRol === "admin"
-  const esLiderCasaActivo = userRol === "lider_casa"
+  const esLiderCasaActivo = userRol === "lider_casa_reino"
 
   const items = esAdminActivo
     ? adminItems
     : esLiderCasaActivo
       ? liderCasaItems
-      : consolidadorItems
+      : afirmadorItems
 
   const handleLogout = async () => {
     await logoutAction()
@@ -166,8 +166,8 @@ export function Sidebar({
   const etiquetaRol = esAdminActivo
     ? "Administrador"
     : esLiderCasaActivo
-      ? "Líder de Casa"
-      : "Consolidador"
+      ? "Líder de Casa del Reino"
+      : "Afirmador"
 
   return (
     <aside className="hidden w-[288px] shrink-0 border-r border-stone-200 bg-white lg:flex lg:flex-col">

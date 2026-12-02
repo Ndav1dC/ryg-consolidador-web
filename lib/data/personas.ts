@@ -1,9 +1,11 @@
 import "server-only"
 
 import { notFound, redirect } from "next/navigation"
-import { cookies } from "next/headers"
 import { createClient } from "@/lib/supabase/server"
-import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 
 export type PersonaListItem = {
   id: string
@@ -23,7 +25,7 @@ export type PersonaListItem = {
   proximo_paso: string | null
   created_at: string
   asignado_a_id: string | null
-  casa_avivamiento_id: string | null
+  casa_reino_id: string | null
   numero_invalido: boolean | null
 }
 
@@ -32,7 +34,7 @@ export type PersonaDetail = PersonaListItem
 export type SeguimientoItem = {
   id: string
   persona_id: string
-  consolidador_id: string | null
+  afirmador_id: string | null
   fecha: string | null
   tipo: string | null
   resultado: string | null
@@ -62,9 +64,21 @@ function isValidUUID(value: string) {
   )
 }
 
-async function getRolActivoFromCookie(): Promise<string> {
-  const cookieStore = await cookies()
-  return cookieStore.get("rol_activo")?.value || "consolidador"
+async function getCasasReinoIdsDeLider(
+  userId: string
+): Promise<string[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from("casas_reino")
+    .select("id")
+    .eq("lider_responsable_id", userId)
+
+  if (error) {
+    console.error("Error cargando casas del líder:", error)
+    throw new Error("No se pudieron cargar las casas del líder.")
+  }
+
+  return (data ?? []).map((casa) => casa.id)
 }
 
 const PERSONA_SELECT = `
@@ -85,7 +99,7 @@ const PERSONA_SELECT = `
   proximo_paso,
   created_at,
   asignado_a_id,
-  casa_avivamiento_id,
+  casa_reino_id,
   numero_invalido
 `
 
@@ -131,18 +145,22 @@ export async function getPersonas(
   }
 
   const userData = currentUser.profile
-  const rolActivo = await getRolActivoFromCookie()
+  const rolActivo = await getActiveRole(userData.roles)
 
   let query = supabase
     .from("personas")
     .select(PERSONA_SELECT)
     .order("created_at", { ascending: false })
 
-  if (rolActivo === "lider_casa") {
+  if (rolActivo === "lider_casa_reino") {
+    const casasIds = await getCasasReinoIdsDeLider(userData.id)
+
+    if (casasIds.length === 0) return []
+
     query = query
-      .eq("asignado_a_id", userData.id)
+      .in("casa_reino_id", casasIds)
       .gte("etapa_actual", 4)
-  } else if (rolActivo === "consolidador") {
+  } else if (rolActivo === "afirmador") {
     query = query
       .eq("asignado_a_id", userData.id)
       .lte("etapa_actual", 3)
@@ -170,7 +188,7 @@ export async function getPersonas(
 
   const personas = (data ?? []) as PersonaListItem[]
 
-  if (rolActivo === "lider_casa") {
+  if (rolActivo === "lider_casa_reino") {
     const misPersonas = personas.filter(
       (persona) => !debeIniciarNivelUno(persona)
     )
@@ -190,13 +208,13 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
   }
 
   const userData = currentUser.profile
-  const rolActivo = await getRolActivoFromCookie()
+  const rolActivo = await getActiveRole(userData.roles)
 
-  if (rolActivo === "consolidador") {
+  if (rolActivo === "afirmador") {
     const { data, error } = await supabase
       .from("personas")
       .select(PERSONA_SELECT)
-      .is("asignado_a_id", null)
+      .eq("asignado_a_id", userData.id)
       .eq("estado_consolidacion", "nuevo")
       .order("created_at", { ascending: false })
 
@@ -208,11 +226,15 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
     return (data ?? []) as PersonaListItem[]
   }
 
-  if (rolActivo === "lider_casa") {
+  if (rolActivo === "lider_casa_reino") {
+    const casasIds = await getCasasReinoIdsDeLider(userData.id)
+
+    if (casasIds.length === 0) return []
+
     const { data, error } = await supabase
       .from("personas")
       .select(PERSONA_SELECT)
-      .eq("asignado_a_id", userData.id)
+      .in("casa_reino_id", casasIds)
       .gte("etapa_actual", 4)
       .order("created_at", { ascending: false })
 
@@ -225,6 +247,8 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
       debeIniciarNivelUno
     )
   }
+
+  if (rolActivo !== "admin") return []
 
   const { data, error } = await supabase
     .from("personas")
@@ -277,7 +301,7 @@ export async function getSeguimientosByPersonaId(
     .select(`
       id,
       persona_id,
-      consolidador_id,
+      afirmador_id,
       fecha,
       tipo,
       resultado,
@@ -329,9 +353,9 @@ export async function getNotasByPersonaId(
   return (data ?? []) as PersonaNotaItem[]
 }
 
-export async function getTodasLasPersonasAdmin(): Promise<
-  PersonaListItem[]
-> {
+export async function getTodasLasPersonasAdmin(
+  soloSinAsignar = false
+): Promise<PersonaListItem[]> {
   const supabase = await createClient()
   const currentUser = await getCurrentUserProfile()
 
@@ -339,16 +363,22 @@ export async function getTodasLasPersonasAdmin(): Promise<
     redirect("/login")
   }
 
-  const rolActivo = await getRolActivoFromCookie()
+  const rolActivo = await getActiveRole(currentUser.profile.roles)
 
   if (rolActivo !== "admin") {
     redirect("/personas")
   }
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("personas")
     .select(PERSONA_SELECT)
     .order("created_at", { ascending: false })
+
+  if (soloSinAsignar) {
+    query = query.is("asignado_a_id", null)
+  }
+
+  const { data, error } = await query
 
   if (error) {
     console.error("Error cargando personas para administrador:", error)

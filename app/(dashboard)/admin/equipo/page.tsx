@@ -25,15 +25,15 @@ type EquipoPageProps = {
 
 const filtrosRol = [
   { value: "", label: "Todos" },
-  { value: "consolidador", label: "Consolidadores" },
-  { value: "lider_casa", label: "Líderes de Casa" },
+  { value: "afirmador", label: "Afirmadores" },
+  { value: "lider_casa_reino", label: "Líderes de Casa del Reino" },
   { value: "admin", label: "Administradores" },
 ]
 
 const nombresRol: Record<string, string> = {
   admin: "Administrador",
-  lider_casa: "Líder de Casa",
-  consolidador: "Consolidador",
+  lider_casa_reino: "Líder de Casa del Reino",
+  afirmador: "Afirmador",
 }
 
 function obtenerRoles(usuario: Usuario) {
@@ -62,10 +62,10 @@ function clasesRol(rol: string) {
   if (rol === "admin") {
     return "border-violet-100 bg-violet-50 text-violet-800"
   }
-  if (rol === "lider_casa") {
+  if (rol === "lider_casa_reino") {
     return "border-blue-100 bg-blue-50 text-blue-800"
   }
-  if (rol === "consolidador") {
+  if (rol === "afirmador") {
     return "border-amber-100 bg-amber-50 text-amber-800"
   }
   return "border-stone-200 bg-stone-50 text-stone-700"
@@ -157,12 +157,12 @@ export default async function AdminEquipoPage({
     )
   }
 
-  const consolidadorCount = usuariosNormalizados.filter(
-    (usuario) => obtenerRoles(usuario).includes("consolidador")
+  const afirmadorCount = usuariosNormalizados.filter(
+    (usuario) => obtenerRoles(usuario).includes("afirmador")
   ).length
 
   const liderCount = usuariosNormalizados.filter(
-    (usuario) => obtenerRoles(usuario).includes("lider_casa")
+    (usuario) => obtenerRoles(usuario).includes("lider_casa_reino")
   ).length
 
   const textoBusqueda = buscar.toLocaleLowerCase("es-CO")
@@ -220,16 +220,16 @@ export default async function AdminEquipoPage({
 
           <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-stone-600">
-              Consolidadores
+              Afirmadores
             </p>
             <p className="mt-2 text-3xl font-bold tabular-nums text-amber-800">
-              {consolidadorCount}
+              {afirmadorCount}
             </p>
           </article>
 
           <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-stone-600">
-              Líderes de Casa
+              Líderes de Casa del Reino
             </p>
             <p className="mt-2 text-3xl font-bold tabular-nums text-blue-800">
               {liderCount}

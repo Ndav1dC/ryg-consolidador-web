@@ -1,9 +1,10 @@
-import { cookies } from "next/headers"
-
 import { Topbar } from "@/components/dashboard/topbar"
 import { PersonCard } from "@/components/personas/person-card"
 import { PersonsSearch } from "@/components/personas/persons-search"
-import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 import { getNotificacionesPendientes } from "@/lib/data/notificaciones"
 import { getPersonas } from "@/lib/data/personas"
 
@@ -11,19 +12,14 @@ export default async function PersonasPage() {
   const userData = await getCurrentUserProfile()
   const roles = userData?.profile?.roles || []
 
-  const cookieStore = await cookies()
-
-  const rolActivo =
-    cookieStore.get("rol_activo")?.value ||
-    roles[0] ||
-    "consolidador"
+  const rolActivo = await getActiveRole(roles)
 
   const [personas, notifications] = await Promise.all([
     getPersonas(),
     getNotificacionesPendientes(),
   ])
 
-  const esLiderCasa = rolActivo === "lider_casa"
+  const esLiderCasa = rolActivo === "lider_casa_reino"
 
   return (
     <main>

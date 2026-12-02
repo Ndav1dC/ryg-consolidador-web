@@ -1,7 +1,7 @@
 type AdminTeamMember = {
   id: string
   nombre: string
-  rol: "consolidador" | "lider_casa"
+  rol: "afirmador" | "lider_casa_reino"
   asignadas: number
   activas: number
   pendientes: number
@@ -12,7 +12,7 @@ type AdminTeamCardProps = {
   titulo: string
   descripcion: string
   miembros: AdminTeamMember[]
-  tipo: "consolidador" | "lider_casa"
+  tipo: "afirmador" | "lider_casa_reino"
 }
 
 function iniciales(nombre: string) {
@@ -31,7 +31,7 @@ export function AdminTeamCard({
   tipo,
 }: AdminTeamCardProps) {
   const colorPrincipal =
-    tipo === "lider_casa"
+    tipo === "lider_casa_reino"
       ? {
           fondo: "bg-violet-100",
           texto: "text-violet-700",
@@ -91,9 +91,9 @@ export function AdminTeamCard({
                       </p>
 
                       <p className="mt-0.5 text-xs capitalize text-stone-500">
-                        {miembro.rol === "lider_casa"
-                          ? "Líder de Casa"
-                          : "Consolidador"}
+                        {miembro.rol === "lider_casa_reino"
+                          ? "Líder de Casa del Reino"
+                          : "Afirmador"}
                       </p>
                     </div>
 

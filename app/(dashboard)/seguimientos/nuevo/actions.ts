@@ -1,11 +1,14 @@
 "use server"
 
-import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 
-const ULTIMA_ETAPA_CONSOLIDADOR = 3
+const ULTIMA_ETAPA_AFIRMADOR = 3
 const PRIMERA_ETAPA_LIDER_CASA = 4
 const ULTIMA_ETAPA_PROCESO = 5
 
@@ -79,49 +82,24 @@ function calculateProximoPaso(paso: number) {
     return "Continuar con el siguiente nivel de discipulado"
   }
   if (paso === 3) return "Etapa 4 - Iniciar discipulado"
-  if (paso === 2) return "Etapa 3 - Asignar a Casa de Avivamiento"
+  if (paso === 2) return "Etapa 3 - Asignar a Casa del Reino"
   return "Etapa 1 - Primera llamada"
 }
 
 async function getUsuarioActual() {
   const supabase = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
+  const currentUser = await getCurrentUserProfile()
 
-  if (authError || !user) {
+  if (!currentUser) {
     throw new Error("No se pudo identificar el usuario autenticado.")
   }
 
-  const { data: usuario, error: usuarioError } = await supabase
-    .from("usuarios")
-    .select("id, nombre, roles")
-    .eq("auth_id", user.id)
-    .single()
+  const usuario = currentUser.profile
+  const rolActivo = await getActiveRole(usuario.roles)
 
-  if (usuarioError || !usuario) {
-    console.error("Error consultando usuario interno:", usuarioError)
-    throw new Error("No se pudo consultar el usuario interno.")
+  if (!usuario.roles.includes(rolActivo)) {
+    throw new Error("El usuario no tiene un rol permitido.")
   }
-
-  const cookieStore = await cookies()
-  const rolDesdeCookie = cookieStore.get("rol_activo")?.value
-  const rolesUsuario = usuario.roles || []
-
-  const rolActivo =
-    rolDesdeCookie === "lider_casa" && rolesUsuario.includes("lider_casa")
-      ? "lider_casa"
-      : rolDesdeCookie === "consolidador" &&
-          rolesUsuario.includes("consolidador")
-        ? "consolidador"
-        : rolDesdeCookie === "admin" && rolesUsuario.includes("admin")
-          ? "admin"
-          : rolesUsuario.includes("lider_casa")
-            ? "lider_casa"
-            : rolesUsuario.includes("admin")
-              ? "admin"
-              : "consolidador"
 
   return { supabase, usuario, rolActivo }
 }
@@ -143,11 +121,13 @@ function validarEtapaPorRol(rolActivo: string, paso: number) {
   if (paso < 1 || paso > ULTIMA_ETAPA_PROCESO) {
     throw new Error("La etapa es obligatoria.")
   }
-  if (rolActivo === "consolidador" && paso > ULTIMA_ETAPA_CONSOLIDADOR) {
-    throw new Error("El consolidador solo puede registrar las etapas 1, 2 y 3.")
+  if (rolActivo === "afirmador" && paso > ULTIMA_ETAPA_AFIRMADOR) {
+    throw new Error("El afirmador solo puede registrar las etapas 1, 2 y 3.")
   }
-  if (rolActivo === "lider_casa" && paso < PRIMERA_ETAPA_LIDER_CASA) {
-    throw new Error("El Líder de Casa solo puede registrar las etapas 4 y 5.")
+  if (rolActivo === "lider_casa_reino" && paso < PRIMERA_ETAPA_LIDER_CASA) {
+    throw new Error(
+      "El Líder de Casa del Reino solo puede registrar las etapas 4 y 5."
+    )
   }
 }
 
@@ -178,9 +158,9 @@ function getNivelEsperadoDesdeNumero(
 
 async function confirmarVisita(formData: FormData) {
   const { supabase, rolActivo } = await getUsuarioActual()
-  if (rolActivo === "lider_casa") {
+  if (rolActivo === "lider_casa_reino") {
     throw new Error(
-      "La confirmación de visitas corresponde al proceso del consolidador."
+      "La confirmación de visitas corresponde al proceso del afirmador."
     )
   }
 
@@ -312,19 +292,19 @@ export async function createSeguimientoAction(formData: FormData) {
 
   const etapaActualPersona = Number(persona.etapa_actual) || 1
   if (
-    rolActivo === "consolidador" &&
-    etapaActualPersona > ULTIMA_ETAPA_CONSOLIDADOR
+    rolActivo === "afirmador" &&
+    etapaActualPersona > ULTIMA_ETAPA_AFIRMADOR
   ) {
     throw new Error(
-      "Esta persona ya pasó las etapas correspondientes al consolidador."
+      "Esta persona ya pasó las etapas correspondientes al afirmador."
     )
   }
   if (
-    rolActivo === "lider_casa" &&
+    rolActivo === "lider_casa_reino" &&
     etapaActualPersona < PRIMERA_ETAPA_LIDER_CASA
   ) {
     throw new Error(
-      "Esta persona todavía no ha sido entregada al Líder de Casa."
+      "Esta persona todavía no ha sido entregada al Líder de Casa del Reino."
     )
   }
 
@@ -338,12 +318,12 @@ export async function createSeguimientoAction(formData: FormData) {
   )
   const discipuladoCompletoAntes = nivelActualDiscipulado >= 2
   const puedeRegistrarDiscipuladoPendiente =
-    rolActivo === "lider_casa" &&
+    rolActivo === "lider_casa_reino" &&
     paso === 4 &&
     etapaActualPersona === 5 &&
     !discipuladoCompletoAntes
   const puedeRegistrarEtapaCincoCompletada =
-    rolActivo === "lider_casa" &&
+    rolActivo === "lider_casa_reino" &&
     paso === 5 &&
     etapaActualPersona === 4 &&
     discipuladoCompletoAntes
@@ -431,7 +411,7 @@ export async function createSeguimientoAction(formData: FormData) {
     console.error("Error consultando visita pendiente:", visitaPendienteError)
     throw new Error("No se pudo verificar si hay una visita pendiente.")
   }
-  if (visitaPendiente && rolActivo !== "lider_casa") {
+  if (visitaPendiente && rolActivo !== "lider_casa_reino") {
     throw new Error(
       "Esta persona tiene una visita pendiente. Primero indica si se visitó."
     )
@@ -447,8 +427,8 @@ export async function createSeguimientoAction(formData: FormData) {
       })
       .eq("id", personaId)
     if (asignarError) {
-      console.error("Error asignando persona al consolidador:", asignarError)
-      throw new Error("No se pudo asignar la persona al consolidador.")
+      console.error("Error asignando persona al afirmador:", asignarError)
+      throw new Error("No se pudo asignar la persona al afirmador.")
     }
   }
 
@@ -466,7 +446,7 @@ export async function createSeguimientoAction(formData: FormData) {
     }
 
     const { data: casaData, error: casaError } = await supabase
-      .from("casas_avivamiento")
+      .from("casas_reino")
       .select("id, lider_responsable_id")
       .ilike("nombre", casa.trim())
       .limit(1)
@@ -475,7 +455,7 @@ export async function createSeguimientoAction(formData: FormData) {
     if (casaError || !casaData) {
       console.error("Error buscando casa:", casaError)
       throw new Error(
-        `No se encontró la Casa de Avivamiento "${casa}". No se guardó la asignación.`
+        `No se encontró la Casa del Reino "${casa}". No se guardó la asignación.`
       )
     }
 
@@ -489,10 +469,10 @@ export async function createSeguimientoAction(formData: FormData) {
       .from("personas")
       .update({
         asignado_a_id: liderData.id,
-        casa_avivamiento_id: casaData.id,
+        casa_reino_id: casaData.id,
       })
       .eq("id", personaId)
-      .select("id, asignado_a_id, casa_avivamiento_id")
+      .select("id, asignado_a_id, casa_reino_id")
       .single()
 
     if (asignarCasaError || !personaAsignada) {
@@ -524,7 +504,7 @@ export async function createSeguimientoAction(formData: FormData) {
     .from("seguimientos")
     .insert({
       persona_id: personaId,
-      consolidador_id: usuario.id,
+      afirmador_id: usuario.id,
       fecha,
       tipo,
       resultado: resultadoSeguimiento,
@@ -596,7 +576,7 @@ export async function createSeguimientoAction(formData: FormData) {
         .from("seguimientos")
         .insert({
           persona_id: personaId,
-          consolidador_id: usuario.id,
+          afirmador_id: usuario.id,
           fecha: fechaProgramada,
           fecha_programada: fechaProgramada,
           tipo: "visita",
@@ -620,7 +600,7 @@ export async function createSeguimientoAction(formData: FormData) {
   if (paso === 2) {
     if (resultado === "sí") {
       siguienteEtapa = 3
-      proximoPaso = "Etapa 3 - Asignar a Casa de Avivamiento"
+      proximoPaso = "Etapa 3 - Asignar a Casa del Reino"
       estadoPersona = "activo"
     } else {
       siguienteEtapa = 2

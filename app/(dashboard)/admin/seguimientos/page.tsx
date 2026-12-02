@@ -95,7 +95,7 @@ function getTipoLabel(tipo: string | null) {
     llamada: "Llamada",
     culto: "Culto",
     visita: "Visita",
-    casa_avivamiento: "Casa de Avivamiento",
+    casa_reino: "Casa del Reino",
     discipulado: "Discipulado",
     ministerio: "Ministerio",
   }
@@ -407,8 +407,8 @@ export default async function AdminSeguimientosPage({
                   <option value="llamada">Llamada</option>
                   <option value="culto">Culto</option>
                   <option value="visita">Visita</option>
-                  <option value="casa_avivamiento">
-                    Casa de Avivamiento
+                  <option value="casa_reino">
+                    Casa del Reino
                   </option>
                   <option value="discipulado">
                     Discipulado

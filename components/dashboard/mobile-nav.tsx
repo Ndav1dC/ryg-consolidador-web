@@ -72,7 +72,7 @@ export function MobileNav({ userRol }: MobileNavProps) {
   const navItems =
     userRol === "admin"
       ? adminNavItems
-      : userRol === "consolidador"
+      : userRol === "afirmador"
         ? [
             baseNavItems[0],
             baseNavItems[1],

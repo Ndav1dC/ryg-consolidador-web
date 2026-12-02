@@ -1,1 +1,1 @@
-export type UserRole = "consolidador" | "admin"
+export type UserRole = "admin" | "afirmador" | "lider_casa_reino"

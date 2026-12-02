@@ -1,47 +1,42 @@
 "use server"
 
-import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 
-async function verificarConsolidador() {
+async function verificarAfirmador() {
   const supabase = await createClient()
+  const currentUser = await getCurrentUserProfile()
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
-
-  if (authError || !user) {
+  if (!currentUser) {
     throw new Error("No se pudo identificar al usuario autenticado.")
   }
 
-  const { data: usuario, error: usuarioError } = await supabase
-    .from("usuarios")
-    .select("id, roles")
-    .eq("auth_id", user.id)
-    .single()
-
-  if (usuarioError || !usuario) {
-    console.error("Error consultando usuario:", usuarioError)
-    throw new Error("No se pudo consultar el usuario interno.")
-  }
-
-  const cookieStore = await cookies()
-  const rolActivo = cookieStore.get("rol_activo")?.value
-
-  const esConsolidadorActivo =
-    rolActivo === "consolidador" &&
-    usuario.roles?.includes("consolidador")
-
-  if (!esConsolidadorActivo) {
+  const rolActivo = await getActiveRole(currentUser.profile.roles)
+  if (
+    rolActivo !== "afirmador" ||
+    !currentUser.profile.roles.includes("afirmador")
+  ) {
     throw new Error(
-      "Solo un consolidador con el rol activo puede gestionar números inválidos."
+      "Solo un afirmador con el rol activo puede gestionar números inválidos."
     )
   }
 
   return supabase
+}
+
+async function verificarAdministrador() {
+  const currentUser = await getCurrentUserProfile()
+
+  if (!currentUser || !currentUser.profile.roles.includes("admin")) {
+    throw new Error("Solo un administrador puede eliminar personas.")
+  }
+
+  return createClient()
 }
 
 function revalidarPaginas(personaId?: string) {
@@ -51,6 +46,8 @@ function revalidarPaginas(personaId?: string) {
   revalidatePath("/seguimientos")
   revalidatePath("/seguimientos/nuevo")
   revalidatePath("/dashboard")
+  revalidatePath("/admin")
+  revalidatePath("/admin/personas")
 
   if (personaId) {
     revalidatePath(`/personas/${personaId}`)
@@ -58,7 +55,7 @@ function revalidarPaginas(personaId?: string) {
 }
 
 export async function corregirYReactivarNumeroAction(formData: FormData) {
-  const supabase = await verificarConsolidador()
+  const supabase = await verificarAfirmador()
 
   const personaId = String(formData.get("persona_id") ?? "").trim()
   const celularIngresado = String(formData.get("celular") ?? "").trim()
@@ -111,8 +108,8 @@ export async function corregirYReactivarNumeroAction(formData: FormData) {
   redirect(`/personas/${personaId}`)
 }
 
-export async function eliminarNumeroInvalidoAction(formData: FormData) {
-  const supabase = await verificarConsolidador()
+export async function eliminarPersonaAction(formData: FormData) {
+  const supabase = await verificarAdministrador()
 
   const personaId = String(formData.get("persona_id") ?? "").trim()
 
@@ -135,7 +132,7 @@ export async function eliminarNumeroInvalidoAction(formData: FormData) {
 
   if (!persona) {
     revalidarPaginas()
-    redirect("/personas/numeros-invalidos")
+    redirect("/admin/personas")
   }
 
   const { error: notificacionesError } = await supabase
@@ -207,5 +204,5 @@ export async function eliminarNumeroInvalidoAction(formData: FormData) {
   }
 
   revalidarPaginas()
-  redirect("/personas/numeros-invalidos")
+  redirect("/admin/personas")
 }

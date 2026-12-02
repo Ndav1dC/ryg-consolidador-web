@@ -13,11 +13,11 @@ const modulos = [
   {
     href: "/admin/equipo",
     title: "Equipo",
-    description: "Revisa consolidadores, líderes y usuarios registrados.",
+    description: "Revisa afirmadores, líderes y usuarios registrados.",
   },
   {
     href: "/admin/casas",
-    title: "Casas de Avivamiento",
+    title: "Casas del Reino",
     description: "Consulta casas, responsables y personas asignadas.",
   },
   {
@@ -287,10 +287,10 @@ export default async function AdminPage() {
             <dl className="mt-5 divide-y divide-stone-100">
               <div className="flex items-center justify-between gap-3 py-3">
                 <dt className="text-sm text-stone-600">
-                  Casas de Avivamiento
+                  Casas del Reino
                 </dt>
                 <dd className="text-lg font-semibold tabular-nums text-stone-900">
-                  {summary.casasAvivamiento}
+                  {summary.casasReino}
                 </dd>
               </div>
 

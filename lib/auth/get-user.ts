@@ -1,17 +1,20 @@
 import "server-only"
 
+import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { normalizeUserRoles, resolveActiveRole } from "./roles"
+import type { UserRole } from "@/types/user-role"
 
 export type UserProfile = {
   id: string
   nombre: string
-  roles: string[]
+  roles: UserRole[]
   email?: string | null
   auth_id?: string
   created_at?: string
   activo?: boolean
-  rol?: string
+  rol?: UserRole
 }
 
 export async function getCurrentUserProfile() {
@@ -36,16 +39,32 @@ export async function getCurrentUserProfile() {
     return null
   }
 
+  const roles = normalizeUserRoles(
+    profileData.roles,
+    profileData.rol
+  )
+
+  if (roles.length === 0) {
+    return null
+  }
+
   return {
     authId: user.id,
     email: user.email ?? null,
     profile: {
       ...profileData,
-      roles: profileData.roles || [
-        profileData.rol || "consolidador",
-      ],
+      rol: normalizeUserRoles([], profileData.rol)[0],
+      roles,
     },
   }
+}
+
+export async function getActiveRole(roles: readonly UserRole[]) {
+  const cookieStore = await cookies()
+  return resolveActiveRole(
+    cookieStore.get("rol_activo")?.value,
+    roles
+  )
 }
 
 export async function requireCurrentUserProfile() {

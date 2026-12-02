@@ -1,4 +1,6 @@
-export type RolUsuario = "admin" | "consolidador"
+import type { UserRole } from "@/types/user-role"
+
+export type RolUsuario = UserRole
 
 export type Usuario = {
   id: string
@@ -25,12 +27,14 @@ export type Persona = {
   etapa_actual: number | null
   ultima_gestion_fecha: string | null
   proximo_paso: string | null
+  asignado_a_id: string | null
+  casa_reino_id: string | null
 }
 
 export type Seguimiento = {
   id: string
   persona_id: string
-  consolidador_id: string | null
+  afirmador_id: string | null
   fecha: string
   tipo: string | null
   resultado: string | null
@@ -59,7 +63,7 @@ export type Discipulado = {
   fecha_completado: string | null
 }
 
-export type CasaAvivamiento = {
+export type CasaReino = {
   id: string
   nombre: string
   lider_responsable_id: string | null

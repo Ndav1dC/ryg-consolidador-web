@@ -48,13 +48,13 @@ function getEtapaOptions(rol: string = "") {
   const opciones = [
     { value: "1", label: "Etapa 1 - Primera llamada" },
     { value: "2", label: "Etapa 2 - Asistió nuevamente al culto" },
-    { value: "3", label: "Etapa 3 - Asignar a Casa de Avivamiento" },
+    { value: "3", label: "Etapa 3 - Asignar a Casa del Reino" },
     { value: "4", label: "Etapa 4 - Discipulado" },
     { value: "5", label: "Etapa 5 - Departamento y consolidación" },
   ]
 
-  if (rol === "consolidador") return opciones.slice(0, 3)
-  if (rol === "lider_casa") return opciones.slice(3)
+  if (rol === "afirmador") return opciones.slice(0, 3)
+  if (rol === "lider_casa_reino") return opciones.slice(3)
   return opciones
 }
 
@@ -73,9 +73,9 @@ const etapaMeta: Record<
     descripcion: "Confirma si la persona asistió nuevamente al culto.",
   },
   "3": {
-    tipo: "casa_avivamiento",
+    tipo: "casa_reino",
     titulo: "Etapa 3",
-    descripcion: "Asigna la persona a una Casa de Avivamiento.",
+    descripcion: "Asigna la persona a una Casa del Reino.",
   },
   "4": {
     tipo: "discipulado",
@@ -196,7 +196,9 @@ function StepThreeFields() {
   return (
     <>
       <div>
-        <FieldLabel htmlFor="lider">Selecciona el Líder de Casa</FieldLabel>
+        <FieldLabel htmlFor="lider">
+          Selecciona el Líder de Casa del Reino
+        </FieldLabel>
         <BaseSelect
           id="lider"
           name="lider"
@@ -214,7 +216,7 @@ function StepThreeFields() {
       </div>
 
       <div>
-        <FieldLabel htmlFor="casa">Casa de Avivamiento</FieldLabel>
+        <FieldLabel htmlFor="casa">Casa del Reino</FieldLabel>
         <BaseInput
           id="casa"
           name="casa"
@@ -467,8 +469,10 @@ export function CreateSeguimientoForm({
   )
 
   function getRolLabel(rol: string) {
-    if (rol === "consolidador") return "Consolidador (Etapas 1-3)"
-    if (rol === "lider_casa") return "Líder de Casa (Etapas 4-5)"
+    if (rol === "afirmador") return "Afirmador (Etapas 1-3)"
+    if (rol === "lider_casa_reino") {
+      return "Líder de Casa del Reino (Etapas 4-5)"
+    }
     if (rol === "admin") return "Administrador"
     return rol
   }
@@ -477,9 +481,9 @@ export function CreateSeguimientoForm({
     return (
       <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
         No hay personas disponibles para hacer seguimiento.
-        {userRol === "lider_casa" ? (
+        {userRol === "lider_casa_reino" ? (
           <p className="mt-2 text-xs text-stone-400">
-            Espera a que un consolidador te asigne personas.
+            Espera a que un afirmador te asigne personas.
           </p>
         ) : null}
       </div>

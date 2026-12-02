@@ -27,8 +27,8 @@ type Persona = {
 
 const nombresRol: Record<string, string> = {
   admin: "Administrador",
-  consolidador: "Consolidador",
-  lider_casa: "Líder de Casa",
+  afirmador: "Afirmador",
+  lider_casa_reino: "Líder de Casa del Reino",
 }
 
 function rolesDe(integrante: Integrante) {

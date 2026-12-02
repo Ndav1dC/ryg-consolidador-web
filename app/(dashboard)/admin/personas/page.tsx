@@ -2,6 +2,9 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getTodasLasPersonasAdmin } from "@/lib/data/personas"
 import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import { createClient } from "@/lib/supabase/server"
+import { asignarPersonaAfirmadorAction } from "./actions"
+import { BotonEliminar } from "@/app/(dashboard)/personas/numeros-invalidos/boton-eliminar"
 
 type Filtros = {
   buscar?: string
@@ -12,6 +15,55 @@ type Filtros = {
 
 type AdminPersonasPageProps = {
   searchParams: Promise<Filtros>
+}
+
+type Afirmador = {
+  id: string
+  nombre: string | null
+}
+
+function FormularioAsignacion({
+  personaId,
+  afirmadores,
+  responsableActual,
+}: {
+  personaId: string
+  afirmadores: Afirmador[]
+  responsableActual: string | null
+}) {
+  return (
+    <form
+      action={asignarPersonaAfirmadorAction.bind(null, personaId)}
+      className="flex flex-col gap-2 sm:flex-row"
+    >
+      <label className="sr-only" htmlFor={`afirmador-${personaId}`}>
+        Asignar afirmador
+      </label>
+      <select
+        id={`afirmador-${personaId}`}
+        name="afirmador_id"
+        defaultValue={
+          afirmadores.some((afirmador) => afirmador.id === responsableActual)
+            ? responsableActual ?? ""
+            : ""
+        }
+        className="min-w-0 rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs text-stone-700"
+      >
+        <option value="">Sin asignar</option>
+        {afirmadores.map((afirmador) => (
+          <option key={afirmador.id} value={afirmador.id}>
+            {afirmador.nombre || "Afirmador sin nombre"}
+          </option>
+        ))}
+      </select>
+      <button
+        type="submit"
+        className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+      >
+        Guardar
+      </button>
+    </form>
+  )
 }
 
 const filtrosRapidos = [
@@ -109,7 +161,30 @@ export default async function AdminPersonasPage({
   }
 
   const { buscar, estado, etapa, asignacion } = filtros
-  const todasLasPersonas = await getTodasLasPersonasAdmin()
+  const [todasLasPersonas, afirmadoresResult] = await Promise.all([
+    getTodasLasPersonasAdmin(asignacion === "sin-asignar"),
+    (async () => {
+      const supabase = await createClient()
+      return supabase
+        .from("usuarios")
+        .select("id, nombre")
+        .contains("roles", ["afirmador"])
+        .order("nombre", { ascending: true })
+    })(),
+  ])
+
+  if (afirmadoresResult.error) {
+    console.error("Error cargando afirmadores para asignación:", afirmadoresResult.error)
+    throw new Error("No se pudieron cargar los afirmadores.")
+  }
+
+  const afirmadores = (afirmadoresResult.data ?? []) as Afirmador[]
+  const nombresAfirmadores = new Map(
+    afirmadores.map((afirmador) => [
+      afirmador.id,
+      afirmador.nombre || "Afirmador sin nombre",
+    ])
+  )
   const textoBusqueda = buscar?.toLocaleLowerCase("es-CO") || ""
 
   const personas = todasLasPersonas.filter((persona) => {
@@ -134,7 +209,7 @@ export default async function AdminPersonasPage({
       (asignacion === "asignadas" &&
         Boolean(persona.asignado_a_id)) ||
       (asignacion === "sin-asignar" &&
-        !persona.asignado_a_id) ||
+        persona.asignado_a_id === null) ||
       (asignacion === "numeros-invalidos" &&
         persona.numero_invalido === true)
 
@@ -263,7 +338,7 @@ export default async function AdminPersonasPage({
                 >
                   <option value="">Todas</option>
                   <option value="asignadas">Con responsable</option>
-                  <option value="sin-asignar">Sin responsable</option>
+                  <option value="sin-asignar">Sin asignar</option>
                   <option value="numeros-invalidos">
                     Números inválidos
                   </option>
@@ -392,7 +467,8 @@ export default async function AdminPersonasPage({
                         </p>
                         <p className="mt-1 font-medium text-stone-800">
                           {persona.asignado_a_id
-                            ? "Asignado"
+                            ? nombresAfirmadores.get(persona.asignado_a_id) ||
+                              "Otro responsable"
                             : "Sin asignar"}
                         </p>
                       </div>
@@ -414,6 +490,17 @@ export default async function AdminPersonasPage({
                       </div>
                     </div>
 
+                    <div className="mt-4 border-t border-stone-100 pt-4">
+                      <p className="mb-2 text-xs font-semibold text-stone-600">
+                        Afirmador asignado
+                      </p>
+                      <FormularioAsignacion
+                        personaId={persona.id}
+                        afirmadores={afirmadores}
+                        responsableActual={persona.asignado_a_id}
+                      />
+                    </div>
+
                     {persona.numero_invalido && (
                       <p className="mt-4 text-xs font-medium text-red-700">
                         Celular marcado como inválido
@@ -426,6 +513,12 @@ export default async function AdminPersonasPage({
                     >
                       Abrir ficha
                     </Link>
+                    <div className="mt-2">
+                      <BotonEliminar
+                        personaId={persona.id}
+                        nombrePersona={persona.nombre_completo}
+                      />
+                    </div>
                   </article>
                 ))}
               </div>
@@ -445,6 +538,9 @@ export default async function AdminPersonasPage({
                       </th>
                       <th scope="col" className="px-5 py-4 font-semibold">
                         Responsable
+                      </th>
+                      <th scope="col" className="px-5 py-4 font-semibold">
+                        Asignar afirmador
                       </th>
                       <th scope="col" className="px-5 py-4 font-semibold">
                         Última gestión
@@ -498,8 +594,17 @@ export default async function AdminPersonasPage({
 
                         <td className="px-5 py-4 text-stone-700">
                           {persona.asignado_a_id
-                            ? "Asignado"
+                            ? nombresAfirmadores.get(persona.asignado_a_id) ||
+                              "Otro responsable"
                             : "Sin asignar"}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <FormularioAsignacion
+                            personaId={persona.id}
+                            afirmadores={afirmadores}
+                            responsableActual={persona.asignado_a_id}
+                          />
                         </td>
 
                         <td className="px-5 py-4 text-stone-600">
@@ -515,6 +620,12 @@ export default async function AdminPersonasPage({
                           >
                             Abrir ficha
                           </Link>
+                          <div className="mt-2">
+                            <BotonEliminar
+                              personaId={persona.id}
+                              nombrePersona={persona.nombre_completo}
+                            />
+                          </div>
                         </td>
                       </tr>
                     ))}

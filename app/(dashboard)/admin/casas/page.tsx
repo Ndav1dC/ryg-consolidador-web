@@ -16,7 +16,7 @@ type Usuario = {
 }
 
 type PersonaCasa = {
-  casa_avivamiento_id: string | null
+  casa_reino_id: string | null
   estado_consolidacion: string | null
 }
 
@@ -94,7 +94,7 @@ export default async function AdminCasasPage({
     { data: personas, error: personasError },
   ] = await Promise.all([
     supabase
-      .from("casas_avivamiento")
+      .from("casas_reino")
       .select("id, nombre, lider_responsable_id")
       .order("nombre", { ascending: true }),
 
@@ -104,16 +104,16 @@ export default async function AdminCasasPage({
 
     supabase
       .from("personas")
-      .select("casa_avivamiento_id, estado_consolidacion"),
+      .select("casa_reino_id, estado_consolidacion"),
   ])
 
   if (casasError) {
     console.error(
-      "Error cargando Casas de Avivamiento:",
+      "Error cargando Casas del Reino:",
       casasError
     )
     throw new Error(
-      "No se pudieron cargar las Casas de Avivamiento."
+      "No se pudieron cargar las Casas del Reino."
     )
   }
 
@@ -151,10 +151,10 @@ export default async function AdminCasasPage({
   const resumenPorCasa = new Map<string, ResumenCasa>()
 
   for (const persona of personasNormalizadas) {
-    if (!persona.casa_avivamiento_id) continue
+    if (!persona.casa_reino_id) continue
 
     const resumen =
-      resumenPorCasa.get(persona.casa_avivamiento_id) ??
+      resumenPorCasa.get(persona.casa_reino_id) ??
       resumenVacio()
 
     resumen.total += 1
@@ -172,7 +172,7 @@ export default async function AdminCasasPage({
     }
 
     resumenPorCasa.set(
-      persona.casa_avivamiento_id,
+      persona.casa_reino_id,
       resumen
     )
   }
@@ -229,7 +229,7 @@ export default async function AdminCasasPage({
           </p>
 
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
-            Casas de Avivamiento
+            Casas del Reino
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
@@ -239,7 +239,7 @@ export default async function AdminCasasPage({
         </header>
 
         <section
-          aria-label="Indicadores de Casas de Avivamiento"
+          aria-label="Indicadores de Casas del Reino"
           className="grid gap-3 sm:grid-cols-3"
         >
           <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">

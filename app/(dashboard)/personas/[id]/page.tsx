@@ -1,4 +1,3 @@
-import { cookies } from "next/headers"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { Topbar } from "@/components/dashboard/topbar"
@@ -7,7 +6,10 @@ import {
   getPersonaById,
   getSeguimientosByPersonaId,
 } from "@/lib/data/personas"
-import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 
 type Props = {
   params: Promise<{
@@ -15,7 +17,7 @@ type Props = {
   }>
 }
 
-const ETAPAS_CONSOLIDADOR = 3
+const ETAPAS_AFIRMADOR = 3
 const ETAPAS_LIDER_CASA = [4, 5]
 
 const ETAPAS: Record<
@@ -35,9 +37,9 @@ const ETAPAS: Record<
       "Confirmar si la persona volvió a asistir a otro servicio.",
   },
   3: {
-    titulo: "Casa de Avivamiento",
+    titulo: "Casa del Reino",
     descripcion:
-      "Asignar la persona a una Casa de Avivamiento y líder.",
+      "Asignar la persona a una Casa del Reino y líder.",
   },
   4: {
     titulo: "Discipulado",
@@ -70,35 +72,12 @@ function getTipoLabel(tipo?: string | null) {
     llamada: "Llamada",
     visita: "Visita",
     culto: "Servicio",
-    casa_avivamiento: "Casa de Avivamiento",
+    casa_reino: "Casa del Reino",
     discipulado: "Discipulado",
     ministerio: "Ministerio",
   }
 
   return tipos[tipo || ""] || tipo || "Seguimiento"
-}
-
-function getRolActivo(
-  roles: string[],
-  cookieRole?: string
-): "consolidador" | "lider_casa" | "admin" {
-  if (
-    cookieRole === "lider_casa" ||
-    cookieRole === "consolidador" ||
-    cookieRole === "admin"
-  ) {
-    return cookieRole
-  }
-
-  if (roles.includes("lider_casa")) {
-    return "lider_casa"
-  }
-
-  if (roles.includes("admin")) {
-    return "admin"
-  }
-
-  return "consolidador"
 }
 
 export default async function PersonaDetailPage({ params }: Props) {
@@ -118,14 +97,11 @@ export default async function PersonaDetailPage({ params }: Props) {
     notFound()
   }
 
-  const cookieStore = await cookies()
-  const cookieRole = cookieStore.get("rol_activo")?.value
-
   const roles = userData?.profile?.roles || []
-  const rolActivo = getRolActivo(roles, cookieRole)
+  const rolActivo = await getActiveRole(roles)
 
-  const esLiderCasa = rolActivo === "lider_casa"
-  const esConsolidador = rolActivo === "consolidador"
+  const esLiderCasa = rolActivo === "lider_casa_reino"
+  const esAfirmador = rolActivo === "afirmador"
 
   const etapaRegistrada = Number(persona.etapa_actual) || 1
 
@@ -154,12 +130,12 @@ export default async function PersonaDetailPage({ params }: Props) {
     (ministerioCompletado ||
       persona.estado_consolidacion?.toLowerCase() === "consolidado")
 
-  const procesoConsolidadorCompletado =
-    esConsolidador && etapaRegistrada > ETAPAS_CONSOLIDADOR
+  const procesoAfirmadorCompletado =
+    esAfirmador && etapaRegistrada > ETAPAS_AFIRMADOR
 
   const procesoCompletado = esLiderCasa
     ? procesoLiderCompletado
-    : procesoConsolidadorCompletado
+    : procesoAfirmadorCompletado
 
   const etapasVisibles = esLiderCasa ? ETAPAS_LIDER_CASA : [1, 2, 3]
 
@@ -172,8 +148,8 @@ export default async function PersonaDetailPage({ params }: Props) {
   const etapa = ETAPAS[etapaActual] || ETAPAS[esLiderCasa ? 4 : 1]
 
   const tituloProceso = esLiderCasa
-    ? "Proceso del Líder de Casa"
-    : "Proceso del consolidador"
+    ? "Proceso del Líder de Casa del Reino"
+    : "Proceso del afirmador"
 
   const textoBoton = visitaPendiente
     ? "Confirmar visita"
@@ -229,7 +205,7 @@ export default async function PersonaDetailPage({ params }: Props) {
                   {procesoCompletado
                     ? esLiderCasa
                       ? "La persona completó discipulado y ministerio."
-                      : "La persona completó las etapas correspondientes al consolidador."
+                      : "La persona completó las etapas correspondientes al afirmador."
                     : etapa.descripcion}
                 </p>
 
@@ -287,7 +263,7 @@ export default async function PersonaDetailPage({ params }: Props) {
             </div>
           </section>
 
-          {visitaPendiente && esConsolidador ? (
+          {visitaPendiente && esAfirmador ? (
             <section className="rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
                 Acción pendiente
@@ -315,7 +291,7 @@ export default async function PersonaDetailPage({ params }: Props) {
             </section>
           ) : null}
 
-          {esConsolidador ? (
+          {esAfirmador ? (
             <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
               <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
                 <h3 className="text-lg font-semibold text-stone-900">

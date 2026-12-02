@@ -25,8 +25,8 @@ function getTitle(seguimiento: SeguimientoItem) {
       return "Primera llamada"
     case "culto":
       return "Asistencia al culto"
-    case "casa_avivamiento":
-      return "Ubicación en Casa de Avivamiento"
+    case "casa_reino":
+      return "Ubicación en Casa del Reino"
     case "discipulado":
       return "Proceso de discipulado"
     case "ministerio":
@@ -38,7 +38,7 @@ function getTitle(seguimiento: SeguimientoItem) {
 
 function getMeta(seguimiento: SeguimientoItem) {
   switch (seguimiento.tipo) {
-    case "casa_avivamiento":
+    case "casa_reino":
       return seguimiento.casa || "Sin casa asignada"
     case "discipulado":
       return seguimiento.nivel_discipulado || "Sin nivel registrado"

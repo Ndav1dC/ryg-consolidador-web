@@ -1,7 +1,9 @@
-import { cookies } from "next/headers"
 import { Topbar } from "@/components/dashboard/topbar"
 import { CreateSeguimientoForm } from "@/components/seguimientos/create-seguimiento-form"
-import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import {
+  getActiveRole,
+  getCurrentUserProfile,
+} from "@/lib/auth/get-user"
 import { getPersonaById, getPersonas } from "@/lib/data/personas"
 import { createClient } from "@/lib/supabase/server"
 
@@ -48,39 +50,6 @@ function getNivelesCompletados(
   return niveles
 }
 
-function getRolActivo(
-  roles: string[],
-  rolDesdeCookie?: string
-): "consolidador" | "lider_casa" | "admin" {
-  if (
-    rolDesdeCookie === "lider_casa" &&
-    roles.includes("lider_casa")
-  ) {
-    return "lider_casa"
-  }
-
-  if (
-    rolDesdeCookie === "consolidador" &&
-    roles.includes("consolidador")
-  ) {
-    return "consolidador"
-  }
-
-  if (rolDesdeCookie === "admin" && roles.includes("admin")) {
-    return "admin"
-  }
-
-  if (roles.includes("lider_casa")) {
-    return "lider_casa"
-  }
-
-  if (roles.includes("admin")) {
-    return "admin"
-  }
-
-  return "consolidador"
-}
-
 export default async function NuevoSeguimientoPage({
   searchParams,
 }: Props) {
@@ -90,12 +59,7 @@ export default async function NuevoSeguimientoPage({
 
   const userData = await getCurrentUserProfile()
   const roles = userData?.profile?.roles || []
-
-  const cookieStore = await cookies()
-  const rolDesdeCookie = cookieStore.get("rol_activo")?.value
-
-  const rolActivo = getRolActivo(roles, rolDesdeCookie)
-  const userId = userData?.profile?.id
+  const rolActivo = await getActiveRole(roles)
 
   let personas = await getPersonas()
 
@@ -105,7 +69,7 @@ export default async function NuevoSeguimientoPage({
   } | null = null
 
   let nivelesDiscipulado: NivelDiscipulado[] = []
-  let etapaActual = rolActivo === "lider_casa" ? 4 : 1
+  let etapaActual = rolActivo === "lider_casa_reino" ? 4 : 1
 
   if (selectedPersonaId) {
     const personaSeleccionada =
@@ -177,17 +141,13 @@ export default async function NuevoSeguimientoPage({
       const discipuladoCompleto =
         nivelActualDiscipulado >= 2
 
-      if (rolActivo === "lider_casa") {
+      if (rolActivo === "lider_casa_reino") {
         etapaActual = discipuladoCompleto ? 5 : 4
       } else {
         etapaActual =
           etapaPersona || pasoUrl || etapaActual
       }
     }
-  } else if (userId) {
-    personas = personas.filter(
-      (persona) => persona.asignado_a_id === userId
-    )
   }
 
   return (
