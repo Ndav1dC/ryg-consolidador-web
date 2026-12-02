@@ -191,10 +191,22 @@ export async function aplazarVisitaCasaReinoAction(
   }
 
   const hoy = fechaClaveBogota(new Date())
+  const fechaLimiteVigente =
+    visita.estado === "no_realizada" &&
+    visita.causa_no_visita === "lider" &&
+    visita.dias_extra_lider_hasta
+      ? visita.dias_extra_lider_hasta
+      : visita.fecha_limite
+  const fechaInicioExtension =
+    fechaLimiteVigente > hoy ? fechaLimiteVigente : hoy
+  const nuevaFechaLimite = sumarDiasCalendarioBogota(
+    fechaInicioExtension,
+    PLAZO_VISITA_DIAS
+  )
   const { data: updated, error } = await supabase
     .from("visitas_casa_reino")
     .update({
-      fecha_limite: sumarDiasCalendarioBogota(hoy, PLAZO_VISITA_DIAS),
+      fecha_limite: nuevaFechaLimite,
       plazo_extendido: true,
       programada_para: null,
       nota_aplazamiento: nota,
@@ -214,6 +226,7 @@ export async function aplazarVisitaCasaReinoAction(
   }
 
   revalidarCasa(visita.persona_id)
+  return nuevaFechaLimite
 }
 
 export async function agendarVisitaCasaReinoAction(

@@ -226,9 +226,12 @@ function ReporteVisitaForm({ visita }: { visita: VisitaCasaReinoPendiente }) {
 
     startPostpone(async () => {
       try {
-        await aplazarVisitaCasaReinoAction(visita.id, notaAplazamiento)
+        const nuevaFechaLimite = await aplazarVisitaCasaReinoAction(
+          visita.id,
+          notaAplazamiento
+        )
         setMensaje(
-          `Se concedieron ${PLAZO_VISITA_DIAS} días calendario adicionales.`
+          `Plazo ampliado ${PLAZO_VISITA_DIAS} días calendario. Nueva fecha límite: ${fechaLegible(nuevaFechaLimite)}.`
         )
         setNotaAplazamiento("")
         router.refresh()

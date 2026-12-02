@@ -231,6 +231,131 @@ export async function getPersonas(
   return personasVisibles
 }
 
+export type PersonaLiderCasa = {
+  id: string
+  nombre_completo: string
+  etapa_actual: number | null
+  asignado_a_id: string | null
+  afirmador_nombre: string | null
+  visita_realizada_at: string
+  logros_completados: number
+}
+
+export async function getPersonasLiderCasa(): Promise<PersonaLiderCasa[]> {
+  const currentUser = await getCurrentUserProfile()
+  if (!currentUser) redirect("/login")
+
+  const userData = currentUser.profile
+  if (
+    !userData.roles.includes("lider_casa_reino") ||
+    (await getActiveRole(userData.roles)) !== "lider_casa_reino"
+  ) {
+    return []
+  }
+
+  const supabase = await createClient()
+  const casasIds = await getCasasReinoIdsDeLider(userData.id)
+  if (casasIds.length === 0) return []
+
+  const { data: visitas, error: visitasError } = await supabase
+    .from("visitas_casa_reino")
+    .select("persona_id, visitado_at, created_at")
+    .in("casa_reino_id", casasIds)
+    .eq("estado", "realizada")
+    .order("visitado_at", { ascending: false })
+
+  if (visitasError) {
+    console.error("Error cargando visitas realizadas del líder:", visitasError)
+    throw new Error("No se pudieron cargar las visitas realizadas.")
+  }
+  if (!visitas?.length) return []
+
+  const fechaVisitaPorPersona = new Map<string, string>()
+  for (const visita of visitas) {
+    const fechaVisita = visita.visitado_at ?? visita.created_at
+    const anterior = fechaVisitaPorPersona.get(visita.persona_id)
+    if (!anterior || fechaVisita > anterior) {
+      fechaVisitaPorPersona.set(visita.persona_id, fechaVisita)
+    }
+  }
+
+  const personaIdsConVisita = [...fechaVisitaPorPersona.keys()]
+  const { data: personasData, error: personasError } = await supabase
+    .from("personas")
+    .select(PERSONA_SELECT)
+    .in("id", personaIdsConVisita)
+    .in("casa_reino_id", casasIds)
+    .is("liberada_at", null)
+
+  if (personasError) {
+    console.error("Error cargando personas con visita realizada:", personasError)
+    throw new Error("No se pudieron cargar las personas de tus Casas del Reino.")
+  }
+
+  const personas = (personasData ?? []) as PersonaListItem[]
+  if (personas.length === 0) return []
+
+  const personaIds = personas.map((persona) => persona.id)
+  const afirmadorIds = [
+    ...new Set(
+      personas
+        .map((persona) => persona.asignado_a_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
+
+  const { data: logros, error: logrosError } = await supabase
+    .from("persona_logros")
+    .select("persona_id, logro_id")
+    .in("persona_id", personaIds)
+
+  if (logrosError) {
+    console.error("Error cargando logros de personas del líder:", logrosError)
+    throw new Error("No se pudieron cargar los logros de tus personas.")
+  }
+
+  const afirmadorNombrePorId = new Map<string, string>()
+  if (afirmadorIds.length > 0) {
+    const { data: afirmadores, error: afirmadoresError } = await supabase
+      .from("usuarios")
+      .select("id, nombre")
+      .in("id", afirmadorIds)
+
+    if (afirmadoresError) {
+      console.error("Error cargando afirmadores de personas del líder:", afirmadoresError)
+      throw new Error("No se pudieron cargar los afirmadores de tus personas.")
+    }
+
+    for (const afirmador of afirmadores ?? []) {
+      afirmadorNombrePorId.set(afirmador.id, afirmador.nombre)
+    }
+  }
+
+  const logroIdsPorPersona = new Map<string, Set<number>>()
+  for (const logro of logros ?? []) {
+    const ids = logroIdsPorPersona.get(logro.persona_id) ?? new Set<number>()
+    ids.add(logro.logro_id)
+    logroIdsPorPersona.set(logro.persona_id, ids)
+  }
+
+  return personas
+    .map((persona) => ({
+      id: persona.id,
+      nombre_completo: persona.nombre_completo,
+      etapa_actual: persona.etapa_actual,
+      asignado_a_id: persona.asignado_a_id,
+      afirmador_nombre: persona.asignado_a_id
+        ? afirmadorNombrePorId.get(persona.asignado_a_id) ?? null
+        : null,
+      visita_realizada_at:
+        fechaVisitaPorPersona.get(persona.id) ?? persona.created_at,
+      logros_completados: logroIdsPorPersona.get(persona.id)?.size ?? 0,
+    }))
+    .sort((a, b) =>
+      b.visita_realizada_at.localeCompare(a.visita_realizada_at)
+    )
+}
+
 export type PersonaNueva = PersonaListItem & {
   afirmador_nombre?: string | null
   visita_id?: string | null

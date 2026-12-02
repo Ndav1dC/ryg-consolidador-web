@@ -108,12 +108,13 @@ export default async function PersonaDetailPage({ params }: Props) {
 
   const roles = userData?.profile?.roles || []
   const rolActivo = await getActiveRole(roles)
-  const logros = await getLogrosDePersona(persona.id)
 
   const esLiderCasa = rolActivo === "lider_casa_reino"
   const esAfirmador = rolActivo === "afirmador"
   const etapaRegistrada = Number(persona.etapa_actual) || 1
   const etapaAfirmador = normalizarEtapaAfirmador(persona.etapa_actual)
+  const logros =
+    etapaAfirmador === 3 ? await getLogrosDePersona(persona.id) : []
   const contextoAfirmador =
     esAfirmador && !persona.liberada_at
       ? await getContextoEtapaAfirmador(persona.id)
@@ -288,11 +289,12 @@ export default async function PersonaDetailPage({ params }: Props) {
             />
           ) : null}
 
-          {roles.includes("admin") || esLiderCasa || esAfirmador ? (
+          {etapaAfirmador === 3 &&
+          (roles.includes("admin") || esLiderCasa || esAfirmador) ? (
             <LogrosCard
               personaId={persona.id}
               logros={logros}
-              puedeMarcar={esLiderCasa}
+              puedeMarcar={esLiderCasa && !roles.includes("admin")}
               puedeQuitar={roles.includes("admin")}
             />
           ) : null}

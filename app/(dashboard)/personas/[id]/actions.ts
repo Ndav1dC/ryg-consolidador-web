@@ -383,16 +383,15 @@ export async function marcarLogro(
   if (!currentUser) {
     throw new Error("Debes iniciar sesión para registrar logros.")
   }
-  const esAdmin = currentUser.profile.roles.includes("admin")
   const esLider = currentUser.profile.roles.includes("lider_casa_reino")
-  if (!esAdmin && !esLider) {
-    throw new Error("Solo el líder responsable o un administrador puede marcar logros.")
+  if (!esLider || currentUser.profile.roles.includes("admin")) {
+    throw new Error("Solo el líder responsable puede marcar o corregir logros.")
   }
 
   const supabase = await createClient()
   const { data: persona, error: personaError } = await supabase
     .from("personas")
-    .select("id, casa_reino_id")
+    .select("id, casa_reino_id, etapa_actual")
     .eq("id", personaId)
     .maybeSingle()
 
@@ -403,25 +402,26 @@ export async function marcarLogro(
   if (!persona) {
     throw new Error("No se encontró la persona.")
   }
+  if (normalizarEtapaAfirmador(persona.etapa_actual) !== 3) {
+    throw new Error("Los logros solo se pueden registrar en la Etapa 3.")
+  }
 
-  if (!esAdmin) {
-    if (!persona.casa_reino_id) {
-      throw new Error("La persona aún no tiene una Casa del Reino.")
-    }
+  if (!persona.casa_reino_id) {
+    throw new Error("La persona aún no tiene una Casa del Reino.")
+  }
 
-    const { data: casa, error: casaError } = await supabase
-      .from("casas_reino")
-      .select("lider_responsable_id")
-      .eq("id", persona.casa_reino_id)
-      .maybeSingle()
+  const { data: casa, error: casaError } = await supabase
+    .from("casas_reino")
+    .select("lider_responsable_id")
+    .eq("id", persona.casa_reino_id)
+    .maybeSingle()
 
-    if (casaError) {
-      console.error("Error validando líder de Casa del Reino:", casaError)
-      throw new Error("No se pudo validar la Casa del Reino.")
-    }
-    if (casa?.lider_responsable_id !== currentUser.profile.id) {
-      throw new Error("Solo el líder responsable de la Casa del Reino puede marcar logros.")
-    }
+  if (casaError) {
+    console.error("Error validando líder de Casa del Reino:", casaError)
+    throw new Error("No se pudo validar la Casa del Reino.")
+  }
+  if (casa?.lider_responsable_id !== currentUser.profile.id) {
+    throw new Error("Solo el líder responsable de la Casa del Reino puede marcar logros.")
   }
 
   const { data: logro, error: logroError } = await supabase

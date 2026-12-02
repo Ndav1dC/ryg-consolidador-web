@@ -130,7 +130,7 @@ function LogroItem({
             </div>
           ) : null}
 
-          {bloqueadoPorRequisito ? (
+          {puedeMarcar && bloqueadoPorRequisito ? (
             <p className="mt-2 text-xs text-amber-800">
               Primero se debe marcar el logro {requisitoId}.
             </p>
