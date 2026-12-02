@@ -11,6 +11,7 @@ import { LlamadasAfirmacionCard } from "@/components/personas/llamadas-afirmacio
 import { ProcesoAfirmador } from "@/components/personas/proceso-afirmador"
 import { LogrosCard } from "@/components/personas/logros-card"
 import { EscuelasCard } from "@/components/personas/escuelas-card"
+import { PasarACdrButton } from "@/components/personas/pasar-a-cdr-button"
 import { ResumenSemanalPersona } from "@/components/escuelas/resumen-semanal-persona"
 import { CuidadoPastoral } from "@/components/casas-reino/cuidado-pastoral"
 import {
@@ -39,9 +40,6 @@ type Props = {
   }>
 }
 
-const ETAPAS_AFIRMADOR = 3
-const ETAPAS_LIDER_CASA = [4, 5]
-
 const ETAPAS: Record<
   number,
   {
@@ -62,14 +60,6 @@ const ETAPAS: Record<
     titulo: "Casa del Reino",
     descripcion:
       "Asignar la persona a una Casa del Reino y líder.",
-  },
-  4: {
-    titulo: "Discipulado",
-    descripcion: "Registrar el siguiente nivel de discipulado.",
-  },
-  5: {
-    titulo: "Ministerio",
-    descripcion: "Registrar el ministerio y finalizar el proceso.",
   },
 }
 
@@ -186,8 +176,8 @@ function getTipoLabel(tipo?: string | null) {
     visita: "Visita",
     culto: "Servicio",
     casa_reino: "Casa del Reino",
-    discipulado: "Discipulado",
-    ministerio: "Ministerio",
+    discipulado: "Registro histórico",
+    ministerio: "Registro histórico",
   }
 
   return tipos[tipo || ""] || tipo || "Seguimiento"
@@ -216,7 +206,7 @@ export default async function PersonaDetailPage({ params }: Props) {
   const esLiderCasa = rolActivo === "lider_casa_reino"
   const esAfirmador = rolActivo === "afirmador"
   const esAdmin = rolActivo === "admin"
-  const etapaRegistrada = Number(persona.etapa_actual) || 1
+  const esAfirmada = Boolean(persona.afirmada_at)
   const etapaAfirmador = normalizarEtapaAfirmador(persona.etapa_actual)
   const opcionesAsignacion =
     esAdmin && etapaAfirmador === 3
@@ -230,6 +220,26 @@ export default async function PersonaDetailPage({ params }: Props) {
       ? getEscuelaFichaData(persona.id, rolActivo)
       : Promise.resolve(null),
   ])
+  let esLiderResponsable = false
+  if (esLiderCasa && persona.casa_reino_id && userData) {
+    const supabase = await createClient()
+    const { data: casa, error } = await supabase
+      .from("casas_reino")
+      .select("lider_responsable_id")
+      .eq("id", persona.casa_reino_id)
+      .maybeSingle()
+
+    if (error) {
+      console.error("Error verificando líder responsable de la persona:", error)
+      throw new Error("No se pudo verificar el líder responsable.")
+    }
+    esLiderResponsable = casa?.lider_responsable_id === userData.profile.id
+  }
+  const puedePasarACdr =
+    (roles.includes("admin") && Boolean(persona.casa_reino_id)) ||
+    (esLiderResponsable &&
+      etapaAfirmador === 3 &&
+      logros.some((logro) => logro.id === 7))
   const alcanceResumen = rolActivo === "afirmador" ? "afirmador" : "admin"
   const resumenSemanal =
     etapaAfirmador === 3 &&
@@ -242,7 +252,7 @@ export default async function PersonaDetailPage({ params }: Props) {
         )
       : null
   const contextoAfirmador =
-    esAfirmador && !persona.liberada_at
+    esAfirmador && !persona.liberada_at && !esAfirmada
       ? await getContextoEtapaAfirmador(persona.id)
       : null
   const mostrarPastoral =
@@ -253,7 +263,8 @@ export default async function PersonaDetailPage({ params }: Props) {
       ? await getReportesCuidadoPastoral(
           persona.id,
           persona.casa_reino_id,
-          userData.profile.id
+          userData.profile.id,
+          !esAfirmada && !persona.liberada_at
         )
       : []
   const llamadas = esAfirmador && etapaAfirmador === 2
@@ -262,47 +273,23 @@ export default async function PersonaDetailPage({ params }: Props) {
 
   const visitaPendiente = seguimientos.find(
     (item) =>
+      !esAfirmada &&
       item.tipo?.toLowerCase() === "visita" &&
       item.estado?.toLowerCase() === "pendiente"
   )
 
   const visitaConfirmada = seguimientos.some(
     (item) =>
+      !esAfirmada &&
       item.tipo?.toLowerCase() === "visita" &&
       item.estado?.toLowerCase() === "completado" &&
       item.resultado?.toLowerCase() === "sí"
   )
 
-  const ministerioCompletado = seguimientos.some(
-    (item) =>
-      item.paso === 5 &&
-      item.tipo?.toLowerCase() === "ministerio" &&
-      item.estado?.toLowerCase() === "consolidado"
-  )
-
-  const procesoLiderCompletado =
-    esLiderCasa &&
-    (ministerioCompletado ||
-      persona.estado_consolidacion?.toLowerCase() === "consolidado")
-
-  const procesoAfirmadorCompletado =
-    esAfirmador && etapaRegistrada > ETAPAS_AFIRMADOR
-
-  const procesoCompletado = esLiderCasa
-    ? procesoLiderCompletado
-    : procesoAfirmadorCompletado
-
-  const etapasVisibles = esLiderCasa ? ETAPAS_LIDER_CASA : [1, 2, 3]
-
-  const etapaActual = esLiderCasa
-    ? procesoLiderCompletado
-      ? 5
-      : Math.min(Math.max(etapaRegistrada, 4), 5)
-    : esAfirmador
-      ? etapaAfirmador
-      : Math.min(Math.max(etapaRegistrada, 1), 3)
-
-  const etapa = ETAPAS[etapaActual] || ETAPAS[esLiderCasa ? 4 : 1]
+  const procesoCompletado = esAfirmada
+  const etapasVisibles = [1, 2, 3]
+  const etapaActual = etapaAfirmador
+  const etapa = ETAPAS[etapaActual] || ETAPAS[1]
 
   const tituloProceso = esLiderCasa
     ? "Proceso del Líder de Casa del Reino"
@@ -310,33 +297,47 @@ export default async function PersonaDetailPage({ params }: Props) {
       ? "Administración de la persona"
       : "Proceso del afirmador"
 
-  const textoBoton = visitaPendiente
-    ? "Confirmar visita"
-    : esAdmin && etapaActual === 3
-      ? "Asignar Casa del Reino"
-      : `Registrar Etapa ${etapaActual}`
-
-  const observaciones = seguimientos.filter((seguimiento) =>
-    seguimiento.observaciones?.trim()
+  const observaciones = seguimientos.filter(
+    (seguimiento) =>
+      seguimiento.observaciones?.trim() &&
+      seguimiento.tipo !== "discipulado" &&
+      seguimiento.tipo !== "ministerio" &&
+      !(seguimiento.paso !== null && seguimiento.paso > 3)
   )
 
   return (
     <main>
       <Topbar
         title="Detalle de persona"
-        subtitle="Consulta el estado y registra la siguiente gestión."
+        subtitle={
+          esAfirmada
+            ? "Historial de una persona afirmada en Casa del Reino."
+            : "Consulta el estado y registra la siguiente gestión."
+        }
       />
 
       <section className="px-4 py-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-6">
           <PersonDetailHeader
             userRol={rolActivo}
-            persona={
-              esAfirmador
-                ? { ...persona, etapa_actual: etapaAfirmador }
-                : persona
-            }
+            persona={{ ...persona, etapa_actual: etapaAfirmador }}
           />
+
+          {esAfirmada ? (
+            <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+              <p className="font-semibold">Persona afirmada en Casa del Reino</p>
+              <p className="mt-1">
+                {roles.includes("admin")
+                  ? "El seguimiento está cerrado. Reactiva desde la lista de Afirmadas para continuar."
+                  : "El seguimiento está cerrado. Esta ficha conserva el historial en solo lectura."}
+              </p>
+              {persona.afirmada_at ? (
+                <p className="mt-1">
+                  Fecha: {formatDate(persona.afirmada_at)}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           {persona.casa_reino_id ? (
             <nav
@@ -376,7 +377,7 @@ export default async function PersonaDetailPage({ params }: Props) {
             </nav>
           ) : null}
 
-          {esAfirmador ? (
+          {esAfirmador && !esAfirmada ? (
             <ProcesoAfirmador
               personaId={persona.id}
               etapaActual={etapaAfirmador}
@@ -429,8 +430,9 @@ export default async function PersonaDetailPage({ params }: Props) {
               }
               reportes={reportesPastorales}
               puedeEditar={
-                roles.includes("admin") ||
-                roles.includes("lider_casa_reino")
+                !esAfirmada &&
+                (roles.includes("admin") ||
+                  roles.includes("lider_casa_reino"))
               }
             />
           ) : null}
@@ -441,10 +443,11 @@ export default async function PersonaDetailPage({ params }: Props) {
                 personaId={persona.id}
                 clases={escuelas.clases}
                 asistencias={escuelas.asistencias}
+                faltasRegistradas={escuelas.faltasRegistradas}
                 logrosConfirmados={logros.map((logro) => logro.id)}
                 fechaHoy={fechaClaveBogota(new Date())}
-                puedeFirmar={escuelas.puedeFirmar}
-                puedeQuitar={escuelas.puedeQuitar}
+                puedeFirmar={!esAfirmada && escuelas.puedeFirmar}
+                puedeQuitar={!esAfirmada && escuelas.puedeQuitar}
               />
             </div>
           ) : null}
@@ -464,12 +467,15 @@ export default async function PersonaDetailPage({ params }: Props) {
             <LogrosCard
               personaId={persona.id}
               logros={logros}
-              puedeMarcar={esLiderCasa && !roles.includes("admin")}
-              puedeQuitar={roles.includes("admin")}
+              puedeMarcar={!esAfirmada && esLiderCasa && !roles.includes("admin")}
+              puedeQuitar={!esAfirmada && roles.includes("admin")}
             />
           ) : null}
 
-          {esAfirmador && etapaAfirmador === 2 && !persona.liberada_at ? (
+          {esAfirmador &&
+          etapaAfirmador === 2 &&
+          !persona.liberada_at &&
+          !esAfirmada ? (
             <div id="llamadas">
               <LlamadasAfirmacionCard
                 personaId={persona.id}
@@ -501,14 +507,14 @@ export default async function PersonaDetailPage({ params }: Props) {
                   </p>
 
                   <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600">
-                    {esLiderCasa ? "2 etapas" : "3 etapas"}
+                    3 etapas
                   </span>
                 </div>
 
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <h3 className="text-xl font-bold text-stone-900">
                     {procesoCompletado
-                      ? `${tituloProceso} completado`
+                      ? "Persona afirmada en CDR"
                       : `Etapa ${etapaActual}: ${etapa.titulo}`}
                   </h3>
 
@@ -519,15 +525,13 @@ export default async function PersonaDetailPage({ params }: Props) {
                         : "bg-amber-100 text-amber-800"
                     }`}
                   >
-                    {procesoCompletado ? "Completado" : "En proceso"}
+                    {procesoCompletado ? "Afirmada" : "En proceso"}
                   </span>
                 </div>
 
                 <p className="mt-2 text-sm text-stone-600">
                   {procesoCompletado
-                    ? esLiderCasa
-                      ? "La persona completó discipulado y ministerio."
-                      : "La persona completó las etapas correspondientes al afirmador."
+                    ? "El seguimiento está cerrado y el historial permanece disponible."
                     : etapa.descripcion}
                 </p>
 
@@ -570,31 +574,31 @@ export default async function PersonaDetailPage({ params }: Props) {
 
               {procesoCompletado ? (
                 <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
-                  {esLiderCasa
-                    ? "Proceso finalizado."
-                    : "El proceso continúa con el siguiente equipo."}
+                  El seguimiento activo terminó.
                 </div>
               ) : (
-                esAdmin && etapaActual === 3 ? (
-                  <AsignarPersonaDesdeFicha
-                    persona={persona}
-                    afirmadores={opcionesAsignacion.afirmadores}
-                    casas={opcionesAsignacion.casas}
-                  />
-                ) : (
-                  <Link
-                    href={`/seguimientos/nuevo?personaId=${persona.id}&paso=${etapaActual}`}
-                    className="inline-flex shrink-0 items-center justify-center rounded-2xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700"
-                  >
-                    {textoBoton}
-                  </Link>
-                )
+                <div className="space-y-3">
+                  {esAdmin && etapaActual === 3 ? (
+                    <AsignarPersonaDesdeFicha
+                      persona={persona}
+                      afirmadores={opcionesAsignacion.afirmadores}
+                      casas={opcionesAsignacion.casas}
+                    />
+                  ) : null}
+                  {puedePasarACdr && !esAfirmada ? (
+                    <PasarACdrButton personaId={persona.id} />
+                  ) : esLiderCasa && etapaActual === 3 && !esAfirmada ? (
+                    <p className="rounded-2xl bg-stone-50 px-4 py-3 text-sm text-stone-600">
+                      El logro 7 debe estar confirmado por el líder responsable para pasar a CDR.
+                    </p>
+                  ) : null}
+                </div>
               )}
             </div>
           </section>
           ) : null}
 
-          {!esAfirmador && visitaPendiente ? (
+          {!esAfirmador && !esAfirmada && visitaPendiente ? (
             <section className="rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
                 Acción pendiente
@@ -613,7 +617,7 @@ export default async function PersonaDetailPage({ params }: Props) {
                 </div>
 
                 <Link
-                  href={`/seguimientos/nuevo?personaId=${persona.id}&paso=${etapaActual}`}
+                  href="/casas-reino/visitas"
                   className="inline-flex items-center justify-center rounded-2xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700"
                 >
                   Gestionar visita
@@ -725,7 +729,7 @@ export default async function PersonaDetailPage({ params }: Props) {
                     ? "Asigna afirmador y Casa del Reino."
                     : esLiderCasa
                       ? "Acompaña a las personas de tu Casa del Reino con cuidado pastoral."
-                      : "Registra el avance de la persona y el ministerio donde sirve."}
+                      : "Registra las llamadas y el acompañamiento correspondiente."}
                 </p>
               </section>
 

@@ -20,6 +20,7 @@ import {
 } from "@/lib/utils/agrupar-por-dia"
 import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 import type { PersonaListItem } from "@/lib/data/personas"
+import { ReactivarAfirmadaButton } from "./reactivar-afirmada-button"
 import { ReactivarPersonaButton } from "./reactivar-persona-button"
 
 export type Afirmador = {
@@ -48,6 +49,7 @@ type Props = {
   casas: CasaReino[]
   esColaSinAsignar: boolean
   mostrarLiberadas: boolean
+  mostrarAfirmadas: boolean
 }
 
 const filtrosDia: { valor: FiltroDia; etiqueta: string }[] = [
@@ -58,7 +60,7 @@ const filtrosDia: { valor: FiltroDia; etiqueta: string }[] = [
 ]
 
 function estadoLabel(estado: string | null) {
-  if (estado === "consolidado") return "Consolidado"
+  if (estado === "consolidado") return "Registro histórico"
   if (estado === "activo") return "Activo"
   if (estado === "pendiente") return "Pendiente"
   if (estado === "nuevo") return "Nuevo"
@@ -66,7 +68,7 @@ function estadoLabel(estado: string | null) {
 }
 
 function estadoClasses(estado: string | null) {
-  if (estado === "consolidado") return "bg-emerald-50 text-emerald-800"
+  if (estado === "consolidado") return "bg-stone-100 text-stone-700"
   if (estado === "activo") return "bg-sky-50 text-sky-800"
   if (estado === "pendiente") return "bg-amber-50 text-amber-800"
   if (estado === "nuevo") return "bg-violet-50 text-violet-800"
@@ -682,6 +684,7 @@ export function PersonasDelegacion({
   casas,
   esColaSinAsignar,
   mostrarLiberadas,
+  mostrarAfirmadas,
 }: Props) {
   const [personaActiva, setPersonaActiva] = useState<PersonaListItem | null>(
     null
@@ -875,15 +878,25 @@ export function PersonasDelegacion({
                     Caso especial
                   </span>
                 ) : null}
+                {persona.afirmada_at ? (
+                 <span className="max-w-full break-words rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-900">
+                   Afirmada
+                 </span>
+                ) : null}
               </div>
             </div>
+            {persona.afirmada_at ? (
+              <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                Persona afirmada en una Casa del Reino.
+              </p>
+            ) : null}
             {persona.liberada_at ? (
               <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                 Liberada: {persona.motivo_liberacion || "Motivo no registrado"}
               </p>
             ) : null}
             <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
-              {!persona.liberada_at ? (
+              {!persona.liberada_at && !persona.afirmada_at ? (
                 <button
                   type="button"
                   onClick={(event) => {
@@ -901,7 +914,9 @@ export function PersonasDelegacion({
               >
                 Abrir ficha
               </Link>
-              {persona.liberada_at ? (
+              {persona.afirmada_at ? (
+                <ReactivarAfirmadaButton personaId={persona.id} />
+              ) : persona.liberada_at ? (
                 <ReactivarPersonaButton personaId={persona.id} />
               ) : (
                 <BotonEliminar
@@ -949,7 +964,11 @@ export function PersonasDelegacion({
       {personas.length === 0 ? (
         <div className="rounded-2xl border border-stone-200 bg-white px-5 py-12 text-center">
           <p className="font-semibold text-stone-900">
-            {mostrarLiberadas ? "No hay personas liberadas" : "No se encontraron personas"}
+            {mostrarAfirmadas
+              ? "No hay personas afirmadas"
+              : mostrarLiberadas
+                ? "No hay personas liberadas"
+                : "No se encontraron personas"}
           </p>
           <p className="mt-2 text-sm text-stone-500">
             Prueba con otra búsqueda o limpia los filtros.

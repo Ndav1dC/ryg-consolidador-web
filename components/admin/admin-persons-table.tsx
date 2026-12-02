@@ -7,7 +7,7 @@ type AdminPersonsTableProps = {
 
 function getEstadoClasses(estado: string | null) {
   if (estado === "consolidado") {
-    return "bg-emerald-100 text-emerald-700"
+    return "bg-stone-100 text-stone-600"
   }
 
   if (estado === "activo") {
@@ -26,7 +26,7 @@ function getEstadoClasses(estado: string | null) {
 }
 
 function getEstadoLabel(estado: string | null) {
-  if (estado === "consolidado") return "Consolidado"
+  if (estado === "consolidado") return "Registro histórico"
   if (estado === "activo") return "Activo"
   if (estado === "pendiente") return "Pendiente"
   if (estado === "nuevo") return "Nuevo"
@@ -47,9 +47,7 @@ function formatearFecha(fecha: string | null) {
 function getEtapaLabel(etapa: number | null) {
   if (!etapa || etapa <= 1) return "Etapa 1"
   if (etapa === 2) return "Etapa 2"
-  if (etapa === 3) return "Etapa 3"
-  if (etapa === 4) return "Etapa 4"
-  if (etapa >= 5) return "Etapa 5"
+  if (etapa >= 3) return "Etapa 3"
 
   return "Sin etapa"
 }

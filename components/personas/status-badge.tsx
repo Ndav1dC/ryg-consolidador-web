@@ -6,8 +6,6 @@ const styles: Record<string, string> = {
   nuevo: "bg-amber-100 text-amber-800",
   activo: "bg-emerald-100 text-emerald-700",
   pendiente: "bg-orange-100 text-orange-700",
-  discipulado: "bg-sky-100 text-sky-700",
-  ministerio: "bg-fuchsia-100 text-fuchsia-700",
 }
 
 export function StatusBadge({ status }: StatusBadgeProps) {

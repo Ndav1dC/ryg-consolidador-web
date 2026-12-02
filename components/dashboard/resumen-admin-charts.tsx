@@ -212,7 +212,7 @@ export function ResumenAdminCharts({
 
         <p className="mt-4 text-xs leading-5 text-stone-500">
           «Otros estados» incluye estados distintos de nuevo,
-          activo y consolidado; no equivale únicamente a
+          activo y afirmado; no equivale únicamente a
           pendientes.
         </p>
       </section>

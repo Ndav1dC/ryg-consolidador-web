@@ -31,8 +31,6 @@ type Seguimiento = {
   paso: number | null
   casa: string | null
   lider: string | null
-  ministerio: string | null
-  nivel_discipulado: string | null
   estado: string | null
   fecha_programada: string | null
   persona:
@@ -46,7 +44,6 @@ const estadosRapidos = [
   { value: "pendiente", label: "Pendientes" },
   { value: "activo", label: "Activos" },
   { value: "completado", label: "Completados" },
-  { value: "consolidado", label: "Consolidados" },
 ]
 
 function getPersona(persona: Seguimiento["persona"]) {
@@ -59,15 +56,14 @@ function getPasoLabel(paso: number | null) {
   if (paso === 1) return "Etapa 1 · Llamada"
   if (paso === 2) return "Etapa 2 · Asistencia"
   if (paso === 3) return "Etapa 3 · Casa"
-  if (paso === 4) return "Etapa 4 · Discipulado"
-  if (paso === 5) return "Etapa 5 · Ministerio"
+  if (paso !== null && paso > 3) return "Registro histórico"
   return "Sin etapa"
 }
 
 function getEstadoClasses(estado: string | null) {
   const valor = estado?.toLowerCase()
 
-  if (valor === "completado" || valor === "consolidado") {
+  if (valor === "completado") {
     return "bg-emerald-50 text-emerald-800"
   }
 
@@ -84,20 +80,22 @@ function getEstadoClasses(estado: string | null) {
 
 function getEstadoLabel(estado: string | null) {
   if (!estado) return "Sin estado"
+  if (estado.toLowerCase() === "consolidado") return "Registro histórico"
 
   return estado.charAt(0).toUpperCase() + estado.slice(1)
 }
 
 function getTipoLabel(tipo: string | null) {
   if (!tipo) return "Sin tipo"
+  if (tipo === "discipulado" || tipo === "ministerio") {
+    return "Registro histórico"
+  }
 
   const nombres: Record<string, string> = {
     llamada: "Llamada",
     culto: "Culto",
     visita: "Visita",
     casa_reino: "Casa del Reino",
-    discipulado: "Discipulado",
-    ministerio: "Ministerio",
   }
 
   return nombres[tipo] ?? tipo.replaceAll("_", " ")
@@ -122,13 +120,25 @@ function formatDate(value: string | null) {
 }
 
 function getDetalle(seguimiento: Seguimiento) {
+  if (
+    seguimiento.tipo === "discipulado" ||
+    seguimiento.tipo === "ministerio" ||
+    (seguimiento.paso !== null && seguimiento.paso > 3)
+  ) {
+    return "Registro histórico conservado."
+  }
+
+  const observaciones = seguimiento.observaciones
+    ?.split("\n")
+    .filter((linea) => !/\bNivel\s+[123]\b/i.test(linea))
+    .join("\n")
+    .trim()
+
   return (
     seguimiento.resultado ||
-    seguimiento.observaciones ||
+    observaciones ||
     seguimiento.casa ||
     seguimiento.lider ||
-    seguimiento.ministerio ||
-    seguimiento.nivel_discipulado ||
     "Sin detalles registrados"
   )
 }
@@ -196,8 +206,6 @@ export default async function AdminSeguimientosPage({
       paso,
       casa,
       lider,
-      ministerio,
-      nivel_discipulado,
       estado,
       fecha_programada,
       persona:personas (
@@ -246,8 +254,6 @@ export default async function AdminSeguimientosPage({
           seguimiento.observaciones,
           seguimiento.casa,
           seguimiento.lider,
-          seguimiento.ministerio,
-          seguimiento.nivel_discipulado,
         ]
           .filter(Boolean)
           .some((valor) =>
@@ -264,9 +270,7 @@ export default async function AdminSeguimientosPage({
   ).length
 
   const completados = seguimientos.filter(
-    (seguimiento) =>
-      seguimiento.estado?.toLowerCase() === "completado" ||
-      seguimiento.estado?.toLowerCase() === "consolidado"
+    (seguimiento) => seguimiento.estado?.toLowerCase() === "completado"
   ).length
 
   const hayFiltros = Boolean(
@@ -322,7 +326,7 @@ export default async function AdminSeguimientosPage({
 
           <article className="rounded-2xl border border-emerald-100 bg-emerald-50 p-5 shadow-sm">
             <p className="text-sm text-emerald-800">
-              Completadas o consolidadas
+              Completadas
             </p>
             <p className="mt-2 text-3xl font-bold tabular-nums text-emerald-900">
               {completados}
@@ -385,7 +389,6 @@ export default async function AdminSeguimientosPage({
                   <option value="pendiente">Pendiente</option>
                   <option value="activo">Activo</option>
                   <option value="completado">Completado</option>
-                  <option value="consolidado">Consolidado</option>
                 </select>
               </div>
 
@@ -410,10 +413,6 @@ export default async function AdminSeguimientosPage({
                   <option value="casa_reino">
                     Casa del Reino
                   </option>
-                  <option value="discipulado">
-                    Discipulado
-                  </option>
-                  <option value="ministerio">Ministerio</option>
                 </select>
               </div>
             </div>

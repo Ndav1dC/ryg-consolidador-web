@@ -32,7 +32,6 @@ type ResumenCasa = {
   nuevas: number
   activas: number
   pendientes: number
-  consolidadas: number
 }
 
 function resumenVacio(): ResumenCasa {
@@ -41,7 +40,6 @@ function resumenVacio(): ResumenCasa {
     nuevas: 0,
     activas: 0,
     pendientes: 0,
-    consolidadas: 0,
   }
 }
 
@@ -104,7 +102,9 @@ export default async function AdminCasasPage({
 
     supabase
       .from("personas")
-      .select("casa_reino_id, estado_consolidacion"),
+      .select("casa_reino_id, estado_consolidacion")
+      .is("liberada_at", null)
+      .is("afirmada_at", null),
   ])
 
   if (casasError) {
@@ -165,10 +165,6 @@ export default async function AdminCasasPage({
       resumen.activas += 1
     } else if (persona.estado_consolidacion === "pendiente") {
       resumen.pendientes += 1
-    } else if (
-      persona.estado_consolidacion === "consolidado"
-    ) {
-      resumen.consolidadas += 1
     }
 
     resumenPorCasa.set(
@@ -465,14 +461,6 @@ export default async function AdminCasasPage({
                         </dd>
                       </div>
 
-                      <div>
-                        <dt className="text-xs text-stone-500">
-                          Consolidadas
-                        </dt>
-                        <dd className="mt-1 font-semibold tabular-nums text-stone-900">
-                          {resumen.consolidadas}
-                        </dd>
-                      </div>
                     </dl>
                   </article>
                 )

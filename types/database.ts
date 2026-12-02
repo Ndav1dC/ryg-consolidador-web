@@ -30,6 +30,8 @@ export type Persona = {
   asignado_a_id: string | null
   asignado_at: string | null
   casa_reino_id: string | null
+  afirmada_at: string | null
+  afirmada_por: string | null
   liberada_at: string | null
   motivo_liberacion: string | null
   liberada_por: string | null
@@ -196,6 +198,17 @@ export type AsistenciaClase = {
   created_at: string
 }
 
+export type AsistenciaClaseHistorial = {
+  id: string
+  persona_id: string
+  clase_id: number
+  fecha_clase: string
+  asistio: boolean
+  nota: string | null
+  registrado_por: string | null
+  created_at: string
+}
+
 type AdminTable<Row, Insert, Update> = {
   Row: Row
   Insert: Insert
@@ -212,6 +225,8 @@ export type CasaReinoAdminDatabase = {
           | "id"
           | "nombre_completo"
           | "casa_reino_id"
+          | "afirmada_at"
+          | "afirmada_por"
           | "liberada_at"
           | "asignado_a_id"
         >,
@@ -221,6 +236,8 @@ export type CasaReinoAdminDatabase = {
               Persona,
               | "nombre_completo"
               | "casa_reino_id"
+              | "afirmada_at"
+              | "afirmada_por"
               | "liberada_at"
               | "asignado_a_id"
             >
@@ -230,6 +247,8 @@ export type CasaReinoAdminDatabase = {
             Persona,
             | "nombre_completo"
             | "casa_reino_id"
+            | "afirmada_at"
+            | "afirmada_por"
             | "liberada_at"
             | "asignado_a_id"
           >
@@ -314,6 +333,17 @@ export type CasaReinoAdminDatabase = {
         > &
           Partial<Pick<AsistenciaClase, "nota" | "registrado_por">>,
         Partial<Omit<AsistenciaClase, "id" | "created_at">>
+      >
+      asistencia_clases_historial: AdminTable<
+        AsistenciaClaseHistorial,
+        Pick<
+          AsistenciaClaseHistorial,
+          "persona_id" | "clase_id" | "fecha_clase" | "asistio"
+        > &
+          Partial<
+            Pick<AsistenciaClaseHistorial, "nota" | "registrado_por">
+          >,
+        Partial<Omit<AsistenciaClaseHistorial, "id" | "created_at">>
       >
     }
     Views: Record<string, never>

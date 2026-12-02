@@ -44,7 +44,7 @@ function estadoDe(estado: string | null) {
   if (estado === "nuevo") return "Nuevo"
   if (estado === "activo") return "Activo"
   if (estado === "pendiente") return "Pendiente"
-  if (estado === "consolidado") return "Consolidado"
+  if (estado === "consolidado") return "Registro histórico"
   return "Sin estado"
 }
 
@@ -114,6 +114,8 @@ export default async function IntegrantePage({ params }: Props) {
       "id, nombre_completo, celular, estado_consolidacion, etapa_actual, ultima_gestion_fecha, numero_invalido"
     )
     .eq("asignado_a_id", integrante.id)
+    .is("liberada_at", null)
+    .is("afirmada_at", null)
     .order("nombre_completo", { ascending: true })
 
   if (personasError) {

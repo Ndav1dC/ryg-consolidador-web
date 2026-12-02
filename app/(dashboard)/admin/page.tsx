@@ -111,7 +111,7 @@ export default async function AdminPage() {
     summary.totalPersonas -
       summary.personasNuevas -
       summary.personasActivas -
-      summary.personasConsolidadas
+      summary.personasAfirmadas
   )
 
   const estados = [
@@ -126,8 +126,8 @@ export default async function AdminPage() {
       color: "#60a5fa",
     },
     {
-      nombre: "Consolidadas",
-      cantidad: summary.personasConsolidadas,
+      nombre: "Afirmadas",
+      cantidad: summary.personasAfirmadas,
       color: "#34d399",
     },
     {
@@ -195,16 +195,16 @@ export default async function AdminPage() {
             <StatCard
               label="Personas activas"
               value={summary.personasActivas}
-              description="En proceso de consolidación"
+              description="Acompañamiento en curso"
               href="/admin/personas?estado=activo"
               tone="blue"
             />
 
             <StatCard
-              label="Personas consolidadas"
-              value={summary.personasConsolidadas}
-              description="Registradas como consolidadas"
-              href="/admin/personas?estado=consolidado"
+              label="Personas afirmadas"
+              value={summary.personasAfirmadas}
+              description="Pasaron a Casa del Reino"
+              href="/admin/personas?asignacion=afirmadas"
               tone="emerald"
             />
 

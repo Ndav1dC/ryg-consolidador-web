@@ -144,7 +144,7 @@ async function persistirAsignaciones(
 
   const { data: personas, error: personasError } = await supabase
     .from("personas")
-    .select("id, nombre_completo, asignado_a_id, asignado_at, casa_reino_id")
+    .select("id, nombre_completo, asignado_a_id, asignado_at, casa_reino_id, afirmada_at")
     .in("id", ids)
 
   if (personasError) {
@@ -156,6 +156,9 @@ async function persistirAsignaciones(
 
   if (personasActuales.length !== ids.length) {
     throw new Error("Una o más personas seleccionadas ya no están disponibles.")
+  }
+  if ((personas ?? []).some((persona) => persona.afirmada_at)) {
+    throw new Error("Reactiva a la persona antes de modificar su asignación.")
   }
 
   const now = new Date().toISOString()
@@ -366,6 +369,36 @@ export async function reactivarPersonaAction(personaId: string) {
   if (error) {
     console.error("Error reactivando persona:", error)
     throw new Error("No se pudo reactivar la persona.")
+  }
+
+  revalidatePersonas([personaId])
+}
+
+export async function reactivarPersonaAfirmadaAction(personaId: string) {
+  await requireAdmin()
+
+  if (!isValidUUID(personaId)) {
+    throw new Error("No se pudo identificar a la persona.")
+  }
+
+  const supabase = await createClient()
+  const { data: persona, error } = await supabase
+    .from("personas")
+    .update({
+      afirmada_at: null,
+      afirmada_por: null,
+    })
+    .eq("id", personaId)
+    .not("afirmada_at", "is", null)
+    .select("id")
+    .maybeSingle()
+
+  if (error) {
+    console.error("Error reactivando persona afirmada:", error)
+    throw new Error("No se pudo reactivar la persona afirmada.")
+  }
+  if (!persona) {
+    throw new Error("La persona no estaba afirmada.")
   }
 
   revalidatePersonas([personaId])

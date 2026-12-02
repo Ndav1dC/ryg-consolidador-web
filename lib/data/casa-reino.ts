@@ -105,7 +105,7 @@ export async function crearVisitaInicialSiCorresponde(
   const supabaseAdmin = getSupabaseAdminClient()
   const { data: persona, error: personaError } = await supabaseAdmin
     .from("personas")
-    .select("id, nombre_completo, casa_reino_id, liberada_at")
+    .select("id, nombre_completo, casa_reino_id, liberada_at, afirmada_at")
     .eq("id", personaId)
     .maybeSingle()
 
@@ -117,6 +117,7 @@ export async function crearVisitaInicialSiCorresponde(
   if (
     !persona ||
     persona.liberada_at ||
+    persona.afirmada_at ||
     persona.casa_reino_id !== casaReinoId
   ) {
     return
@@ -209,9 +210,10 @@ export async function crearVisitaInicialSiCorresponde(
 export async function getReportesCuidadoPastoral(
   personaId: string,
   casaReinoId: string | null,
-  createdBy: string
+  createdBy: string,
+  crearReporteActual = true
 ): Promise<ReporteCuidadoPastoral[]> {
-  if (casaReinoId) {
+  if (casaReinoId && crearReporteActual) {
     await asegurarReportesCuidadoPastoral(
       [{ id: personaId, casa_reino_id: casaReinoId }],
       createdBy
@@ -239,70 +241,6 @@ export type VisitaCasaReinoPendiente = VisitaCasaReino & {
   persona_nombre: string
   casa_nombre: string
   afirmador_nombre: string | null
-}
-
-async function notificarVisitasLiderVencidas(
-  visitas: VisitaCasaReinoPendiente[]
-) {
-  const hoy = fechaClaveBogota(new Date())
-  const vencidas = visitas.filter(
-    (visita) =>
-      visita.estado === "no_realizada" &&
-      visita.causa_no_visita === "lider" &&
-      Boolean(visita.dias_extra_lider_hasta) &&
-      hoy > (visita.dias_extra_lider_hasta ?? "")
-  )
-
-  if (vencidas.length === 0) return
-
-  const supabaseAdmin = getSupabaseAdminClient()
-  const { data: administradores, error: administradoresError } =
-    await supabaseAdmin
-      .from("usuarios")
-      .select("id")
-      .or("rol.eq.admin,roles.cs.{admin}")
-
-  if (administradoresError) {
-    console.error("Error consultando administradores para visitas vencidas:", administradoresError)
-    throw new Error("No se pudieron notificar las visitas vencidas al administrador.")
-  }
-
-  for (const visita of vencidas) {
-    for (const administrador of administradores ?? []) {
-      const titulo = "Visita vencida (líder)"
-      const { data: existente, error: consultaError } = await supabaseAdmin
-        .from("notificaciones")
-        .select("id")
-        .eq("usuario_id", administrador.id)
-        .eq("persona_id", visita.persona_id)
-        .eq("tipo", "actividad_casa")
-        .eq("titulo", titulo)
-        .limit(1)
-        .maybeSingle()
-
-      if (consultaError) {
-        console.error("Error verificando aviso de visita vencida:", consultaError)
-        throw new Error("No se pudo verificar el aviso de visita vencida.")
-      }
-      if (existente) continue
-
-      const { error: notificacionError } = await supabaseAdmin
-        .from("notificaciones")
-        .insert({
-          usuario_id: administrador.id,
-          tipo: "actividad_casa",
-          titulo,
-          mensaje: `La visita de ${visita.persona_nombre} venció sin realizarse por el líder. Plazo adicional hasta ${visita.dias_extra_lider_hasta}.`,
-          href: "/casas-reino/visitas",
-          persona_id: visita.persona_id,
-        })
-
-      if (notificacionError && notificacionError.code !== "23505") {
-        console.error("Error notificando visita vencida:", notificacionError)
-        throw new Error("No se pudo notificar una visita vencida al administrador.")
-      }
-    }
-  }
 }
 
 export async function getVisitasCasaReinoPendientes(
@@ -347,9 +285,10 @@ export async function getVisitasCasaReinoPendientes(
     personaIds.length > 0
       ? await supabase
           .from("personas")
-          .select("id, nombre_completo, liberada_at, asignado_a_id")
+          .select("id, nombre_completo, liberada_at, afirmada_at, asignado_a_id")
           .in("id", personaIds)
           .is("liberada_at", null)
+          .is("afirmada_at", null)
       : { data: [], error: null }
 
   if (personasError) {
@@ -412,8 +351,6 @@ export async function getVisitasCasaReinoPendientes(
         : null
     }
   }
-
-  await notificarVisitasLiderVencidas(visitasConPersonas)
 
   return visitasConPersonas.sort((a, b) => {
     const limiteA =

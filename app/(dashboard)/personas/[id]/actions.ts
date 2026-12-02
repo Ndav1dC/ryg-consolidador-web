@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
+import { getSupabaseAdminClient } from "@/lib/supabase/admin"
+import { limpiarAvisosVisitaPersona } from "@/lib/data/visitas-recordatorios"
 import {
   getActiveRole,
   getCurrentUserProfile,
@@ -59,7 +61,7 @@ async function obtenerPersonaYValidarRol(personaId: string) {
   const { data: persona, error } = await supabase
     .from("personas")
     .select(
-      "id, asignado_a_id, asignado_at, liberada_at, etapa_actual, casa_reino_id, numero_invalido"
+      "id, asignado_a_id, asignado_at, liberada_at, afirmada_at, etapa_actual, casa_reino_id, numero_invalido"
     )
     .eq("id", personaId)
     .maybeSingle()
@@ -75,6 +77,9 @@ async function obtenerPersonaYValidarRol(personaId: string) {
 
   if (persona.liberada_at) {
     throw new Error("La persona ya fue liberada.")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("La persona ya quedó afirmada en una Casa del Reino.")
   }
 
   if (!esAdmin && persona.asignado_a_id !== currentUser.profile.id) {
@@ -127,7 +132,6 @@ function revalidarPersona(personaId: string) {
   revalidatePath("/personas")
   revalidatePath("/personas/nuevos")
   revalidatePath("/seguimientos")
-  revalidatePath("/seguimientos/nuevo")
   revalidatePath("/admin/personas")
   revalidatePath("/admin")
   revalidatePath("/dashboard")
@@ -349,6 +353,7 @@ export async function liberarPersonaAction(
     throw new Error("No se pudo liberar a la persona.")
   }
 
+  await limpiarAvisosVisitaPersona(personaId, true)
   revalidarPersona(personaId)
 }
 
@@ -391,7 +396,7 @@ export async function marcarLogro(
   const supabase = await createClient()
   const { data: persona, error: personaError } = await supabase
     .from("personas")
-    .select("id, casa_reino_id, etapa_actual")
+    .select("id, casa_reino_id, etapa_actual, afirmada_at")
     .eq("id", personaId)
     .maybeSingle()
 
@@ -401,6 +406,9 @@ export async function marcarLogro(
   }
   if (!persona) {
     throw new Error("No se encontró la persona.")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("Reactiva a la persona antes de modificar sus logros.")
   }
   if (normalizarEtapaAfirmador(persona.etapa_actual) !== 3) {
     throw new Error("Los logros solo se pueden registrar en la Etapa 3.")
@@ -489,6 +497,23 @@ export async function quitarLogroAction(personaId: string, logroId: number) {
   }
 
   const supabase = await createClient()
+  const { data: persona, error: personaError } = await supabase
+    .from("personas")
+    .select("afirmada_at")
+    .eq("id", personaId)
+    .maybeSingle()
+
+  if (personaError) {
+    console.error("Error consultando persona para quitar logro:", personaError)
+    throw new Error("No se pudo verificar el estado de la persona.")
+  }
+  if (!persona) {
+    throw new Error("No se encontró la persona.")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("Reactiva a la persona antes de modificar sus logros.")
+  }
+
   const { data: removed, error } = await supabase
     .from("persona_logros")
     .delete()
@@ -552,7 +577,7 @@ export async function firmarAsistencia(
   const supabase = await createClient()
   const { data: persona, error: personaError } = await supabase
     .from("personas")
-    .select("id, casa_reino_id, etapa_actual, liberada_at")
+    .select("id, casa_reino_id, etapa_actual, liberada_at, afirmada_at")
     .eq("id", personaId)
     .maybeSingle()
 
@@ -565,6 +590,9 @@ export async function firmarAsistencia(
   }
   if (persona.liberada_at) {
     throw new Error("No se puede registrar asistencia para una persona liberada.")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("Reactiva a la persona antes de registrar asistencia.")
   }
   if (normalizarEtapaAfirmador(persona.etapa_actual) !== 3) {
     throw new Error("Las escuelas solo aplican en la Etapa 3.")
@@ -638,8 +666,184 @@ export async function firmarAsistencia(
     throw new Error("No se pudo guardar la asistencia.")
   }
 
+  const { error: historialError } = await supabase
+    .from("asistencia_clases_historial")
+    .insert({
+      persona_id: personaId,
+      clase_id: claseId,
+      fecha_clase: fechaClase,
+      asistio,
+      nota: nota?.trim() || null,
+      registrado_por: currentUser.profile.id,
+    })
+
+  if (historialError) {
+    console.error("Error registrando historial de asistencia:", historialError)
+    throw new Error(
+      "La asistencia actual se guardó, pero no se pudo registrar su historial."
+    )
+  }
+
   revalidarPersona(personaId)
   revalidatePath("/resumen-semanal")
+}
+
+export async function pasarPersonaACdrAction(
+  personaId: string,
+  notaIngresada: string
+) {
+  if (!isValidUUID(personaId) || typeof notaIngresada !== "string") {
+    throw new Error("No se pudo identificar a la persona.")
+  }
+
+  const currentUser = await getCurrentUserProfile()
+  if (!currentUser) {
+    throw new Error("Debes iniciar sesión para pasar a una persona a CDR.")
+  }
+
+  const roles = currentUser.profile.roles
+  const esAdmin = roles.includes("admin")
+  const esLider =
+    roles.includes("lider_casa_reino") &&
+    (await getActiveRole(roles)) === "lider_casa_reino"
+  if (!esAdmin && !esLider) {
+    throw new Error("Solo el líder responsable o un administrador puede pasar a CDR.")
+  }
+
+  const nota = notaIngresada.trim()
+  if (nota.length > 2000) {
+    throw new Error("La nota no puede superar los 2000 caracteres.")
+  }
+
+  const supabase = await createClient()
+  const { data: persona, error: personaError } = await supabase
+    .from("personas")
+    .select(
+      "id, nombre_completo, asignado_a_id, casa_reino_id, liberada_at, afirmada_at, etapa_actual"
+    )
+    .eq("id", personaId)
+    .maybeSingle()
+
+  if (personaError) {
+    console.error("Error consultando persona para pasar a CDR:", personaError)
+    throw new Error("No se pudo consultar la persona.")
+  }
+  if (!persona) {
+    throw new Error("No se encontró la persona.")
+  }
+  if (persona.liberada_at) {
+    throw new Error("Una persona liberada no puede pasar a CDR.")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("La persona ya quedó afirmada.")
+  }
+  if (!persona.casa_reino_id) {
+    throw new Error("La persona debe tener una Casa del Reino asignada.")
+  }
+
+  if (!esAdmin) {
+    if (normalizarEtapaAfirmador(persona.etapa_actual) !== 3) {
+      throw new Error("El líder solo puede pasar a CDR a personas en Etapa 3.")
+    }
+
+    const { data: casa, error: casaError } = await supabase
+      .from("casas_reino")
+      .select("lider_responsable_id")
+      .eq("id", persona.casa_reino_id)
+      .maybeSingle()
+
+    if (casaError) {
+      console.error("Error validando líder para pasar a CDR:", casaError)
+      throw new Error("No se pudo validar la Casa del Reino.")
+    }
+    if (casa?.lider_responsable_id !== currentUser.profile.id) {
+      throw new Error("Solo el líder responsable de la Casa del Reino puede pasar a CDR.")
+    }
+
+    const { data: logro, error: logroError } = await supabase
+      .from("persona_logros")
+      .select("logro_id")
+      .eq("persona_id", personaId)
+      .eq("logro_id", 7)
+      .maybeSingle()
+
+    if (logroError) {
+      console.error("Error verificando el logro 7 para pasar a CDR:", logroError)
+      throw new Error("No se pudo verificar el logro requerido.")
+    }
+    if (!logro) {
+      throw new Error("Debes confirmar el logro 7 antes de pasar a CDR.")
+    }
+  }
+
+  const { data: actualizada, error: actualizarError } = await supabase
+    .from("personas")
+    .update({
+      afirmada_at: new Date().toISOString(),
+      afirmada_por: currentUser.profile.id,
+    })
+    .eq("id", personaId)
+    .is("afirmada_at", null)
+    .select("id")
+    .maybeSingle()
+
+  if (actualizarError) {
+    console.error("Error afirmando persona:", actualizarError)
+    throw new Error("No se pudo pasar a la persona a CDR.")
+  }
+  if (!actualizada) {
+    throw new Error("La persona ya fue afirmada por otro usuario.")
+  }
+
+  await limpiarAvisosVisitaPersona(personaId, true)
+
+  const adminClient = getSupabaseAdminClient()
+  const { data: administradores, error: administradoresError } =
+    await adminClient.from("usuarios").select("id, rol, roles")
+
+  if (administradoresError) {
+    console.error(
+      "Error cargando administradores para aviso de afirmación:",
+      administradoresError
+    )
+    throw new Error(
+      "La persona quedó afirmada, pero no se pudieron cargar los administradores."
+    )
+  }
+
+  const destinatarios = new Set<string>()
+  if (persona.asignado_a_id) destinatarios.add(persona.asignado_a_id)
+  for (const usuario of administradores ?? []) {
+    if (usuario.rol === "admin" || usuario.roles?.includes("admin")) {
+      destinatarios.add(usuario.id)
+    }
+  }
+
+  const mensaje =
+    `${persona.nombre_completo} pasó a CDR y quedó afirmada.` +
+    (nota ? ` Nota: ${nota}` : "")
+  for (const usuarioId of destinatarios) {
+    const { error: notificacionError } = await adminClient
+      .from("notificaciones")
+      .insert({
+        usuario_id: usuarioId,
+        tipo: "actividad_casa",
+        titulo: "Persona afirmada",
+        mensaje,
+        href: `/personas/${personaId}`,
+        persona_id: personaId,
+      })
+
+    if (notificacionError) {
+      console.error("Error notificando persona afirmada:", notificacionError)
+      throw new Error(
+        "La persona quedó afirmada, pero no se pudo enviar el aviso."
+      )
+    }
+  }
+
+  revalidarPersona(personaId)
+  revalidatePath("/admin/personas")
 }
 
 export async function quitarFirmaAsistencia(
@@ -659,6 +863,23 @@ export async function quitarFirmaAsistencia(
   }
 
   const supabase = await createClient()
+  const { data: persona, error: personaError } = await supabase
+    .from("personas")
+    .select("afirmada_at")
+    .eq("id", personaId)
+    .maybeSingle()
+
+  if (personaError) {
+    console.error("Error consultando persona para quitar asistencia:", personaError)
+    throw new Error("No se pudo verificar el estado de la persona.")
+  }
+  if (!persona) {
+    throw new Error("No se encontró la persona.")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("Reactiva a la persona antes de modificar su asistencia.")
+  }
+
   const { data: removed, error } = await supabase
     .from("asistencia_clases")
     .delete()

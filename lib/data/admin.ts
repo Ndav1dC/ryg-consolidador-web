@@ -3,12 +3,14 @@ import "server-only"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
+import { limitesMesBogota } from "@/lib/utils/fechas-bogota"
 
 export type AdminSummary = {
   totalPersonas: number
   personasNuevas: number
   personasActivas: number
-  personasConsolidadas: number
+  personasAfirmadas: number
   personasSinAsignar: number
   personasLiberadasEsteMes: number
   seguimientosPendientes: number
@@ -23,20 +25,6 @@ export type AdminSummary = {
 
 function esAdministrador(rolActivo: string, roles: string[]) {
   return rolActivo === "admin" || roles.includes("admin")
-}
-
-function limitesMesBogota(fecha: Date) {
-  const partes = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Bogota",
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(fecha)
-  const anio = Number(partes.find((parte) => parte.type === "year")?.value)
-  const mes = Number(partes.find((parte) => parte.type === "month")?.value)
-  const inicio = new Date(Date.UTC(anio, mes - 1, 1, 5))
-  const fin = new Date(Date.UTC(anio, mes, 1, 5))
-
-  return { inicio: inicio.toISOString(), fin: fin.toISOString() }
 }
 
 export async function getAdminSummary(): Promise<AdminSummary> {
@@ -59,7 +47,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     personasResult,
     nuevasResult,
     activasResult,
-    consolidadasResult,
+    afirmadasResult,
     sinAsignarResult,
     seguimientosResult,
     casasResult,
@@ -73,28 +61,33 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     supabase
       .from("personas")
       .select("id", { count: "exact", head: true })
-      .eq("estado_consolidacion", "nuevo"),
+      .eq("estado_consolidacion", "nuevo")
+      .is("afirmada_at", null),
 
     supabase
       .from("personas")
       .select("id", { count: "exact", head: true })
-      .eq("estado_consolidacion", "activo"),
+      .eq("estado_consolidacion", "activo")
+      .is("afirmada_at", null),
 
     supabase
       .from("personas")
       .select("id", { count: "exact", head: true })
-      .eq("estado_consolidacion", "consolidado"),
+      .not("afirmada_at", "is", null),
 
     supabase
       .from("personas")
       .select("id", { count: "exact", head: true })
       .or("asignado_a_id.is.null,casa_reino_id.is.null")
-      .is("liberada_at", null),
+      .is("liberada_at", null)
+      .is("afirmada_at", null),
 
     supabase
       .from("seguimientos")
       .select("id", { count: "exact", head: true })
-      .eq("estado", "pendiente"),
+      .eq("estado", "pendiente")
+      .lt("paso", 4)
+      .not("tipo", "in", '("discipulado","ministerio")'),
 
     supabase
       .from("casas_reino")
@@ -117,7 +110,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     { nombre: "total de personas", resultado: personasResult },
     { nombre: "personas nuevas", resultado: nuevasResult },
     { nombre: "personas activas", resultado: activasResult },
-    { nombre: "personas consolidadas", resultado: consolidadasResult },
+    { nombre: "personas afirmadas", resultado: afirmadasResult },
     { nombre: "personas sin asignar", resultado: sinAsignarResult },
     { nombre: "seguimientos pendientes", resultado: seguimientosResult },
     { nombre: "Casas del Reino", resultado: casasResult },
@@ -161,13 +154,12 @@ export async function getAdminSummary(): Promise<AdminSummary> {
   const etapas = [
     { etapa: 1, label: "Primera llamada" },
     { etapa: 2, label: "Asistencia al culto" },
-    { etapa: 3, label: "Casa del Reino" },
-    { etapa: 4, label: "Discipulado" },
-    { etapa: 5, label: "Consolidación" },
+    { etapa: 3, label: "Acompañamiento en Casa del Reino" },
   ].map((item) => ({
     ...item,
     cantidad: (etapasData ?? []).filter(
-      (persona) => Number(persona.etapa_actual) === item.etapa
+      (persona) =>
+        normalizarEtapaAfirmador(persona.etapa_actual) === item.etapa
     ).length,
   }))
 
@@ -175,7 +167,7 @@ export async function getAdminSummary(): Promise<AdminSummary> {
     totalPersonas: personasResult.count ?? 0,
     personasNuevas: nuevasResult.count ?? 0,
     personasActivas: activasResult.count ?? 0,
-    personasConsolidadas: consolidadasResult.count ?? 0,
+    personasAfirmadas: afirmadasResult.count ?? 0,
     personasSinAsignar: sinAsignarResult.count ?? 0,
     personasLiberadasEsteMes: liberadasEsteMesResult.count ?? 0,
     seguimientosPendientes: seguimientosResult.count ?? 0,

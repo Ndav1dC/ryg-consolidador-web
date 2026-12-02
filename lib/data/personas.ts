@@ -29,6 +29,8 @@ export type PersonaListItem = {
   asignado_a_id: string | null
   asignado_at: string | null
   casa_reino_id: string | null
+  afirmada_at: string | null
+  afirmada_por: string | null
   liberada_at: string | null
   motivo_liberacion: string | null
   liberada_por: string | null
@@ -48,8 +50,6 @@ export type SeguimientoItem = {
   paso: number | null
   casa: string | null
   lider: string | null
-  ministerio: string | null
-  nivel_discipulado: string | null
   estado: string | null
   fecha_programada: string | null
 }
@@ -70,9 +70,6 @@ export type LlamadaAfirmacionItem = {
   notas: string | null
   created_at: string
 }
-
-const PROXIMO_PASO_NIVEL_1 =
-  "Etapa 4 - Iniciar discipulado (Nivel 1)"
 
 function isValidUUID(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -117,42 +114,13 @@ const PERSONA_SELECT = `
   asignado_a_id,
   asignado_at,
   casa_reino_id,
+  afirmada_at,
+  afirmada_por,
   liberada_at,
   motivo_liberacion,
   liberada_por,
   numero_invalido
 `
-
-function esConsolidada(persona: PersonaListItem) {
-  return (
-    persona.estado_consolidacion === "consolidado" ||
-    Number(persona.etapa_actual) >= 5
-  )
-}
-
-function debeIniciarNivelUno(persona: PersonaListItem) {
-  return (
-    persona.proximo_paso?.trim() === PROXIMO_PASO_NIVEL_1 &&
-    !esConsolidada(persona)
-  )
-}
-
-function ordenarConsolidadasAlFinal(
-  personas: PersonaListItem[]
-): PersonaListItem[] {
-  return [...personas].sort((a, b) => {
-    const aEsConsolidada = esConsolidada(a)
-    const bEsConsolidada = esConsolidada(b)
-
-    if (aEsConsolidada && !bEsConsolidada) return 1
-    if (!aEsConsolidada && bEsConsolidada) return -1
-
-    return (
-      new Date(b.created_at).getTime() -
-      new Date(a.created_at).getTime()
-    )
-  })
-}
 
 export async function getPersonas(
   search?: string
@@ -174,6 +142,7 @@ export async function getPersonas(
 
   query = query
     .is("liberada_at", null)
+    .is("afirmada_at", null)
     .not("numero_invalido", "is", true)
 
   if (rolActivo === "lider_casa_reino") {
@@ -183,7 +152,7 @@ export async function getPersonas(
 
     query = query
       .in("casa_reino_id", casasIds)
-      .gte("etapa_actual", 4)
+      .gte("etapa_actual", 3)
   } else if (rolActivo === "afirmador") {
     query = query
       .eq("asignado_a_id", userData.id)
@@ -211,22 +180,15 @@ export async function getPersonas(
 
   const personasSinNormalizar = (data ?? []) as PersonaListItem[]
   const personas =
-    rolActivo === "afirmador"
+    rolActivo === "afirmador" || rolActivo === "lider_casa_reino"
       ? personasSinNormalizar.map((persona) => ({
           ...persona,
           etapa_actual: normalizarEtapaAfirmador(persona.etapa_actual),
         }))
       : personasSinNormalizar
-  const personasVisibles =
-    rolActivo === "lider_casa_reino"
-      ? personas.filter((persona) => !debeIniciarNivelUno(persona))
-      : personas
+  const personasVisibles = personas
 
   await asegurarReportesCuidadoPastoral(personasVisibles, userData.id)
-
-  if (rolActivo === "lider_casa_reino") {
-    return ordenarConsolidadasAlFinal(personasVisibles)
-  }
 
   return personasVisibles
 }
@@ -286,6 +248,7 @@ export async function getPersonasLiderCasa(): Promise<PersonaLiderCasa[]> {
     .in("id", personaIdsConVisita)
     .in("casa_reino_id", casasIds)
     .is("liberada_at", null)
+    .is("afirmada_at", null)
 
   if (personasError) {
     console.error("Error cargando personas con visita realizada:", personasError)
@@ -380,6 +343,7 @@ export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
       .select(PERSONA_SELECT)
       .eq("asignado_a_id", userData.id)
       .is("liberada_at", null)
+      .is("afirmada_at", null)
       .not("numero_invalido", "is", true)
       .eq("estado_consolidacion", "nuevo")
       .order("created_at", { ascending: false })
@@ -402,6 +366,7 @@ export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
       .select(PERSONA_SELECT)
       .in("casa_reino_id", casasIds)
       .is("liberada_at", null)
+      .is("afirmada_at", null)
       .not("numero_invalido", "is", true)
       .order("created_at", { ascending: false })
 
@@ -498,6 +463,7 @@ export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
     .select(PERSONA_SELECT)
     .is("asignado_a_id", null)
     .is("liberada_at", null)
+    .is("afirmada_at", null)
     .not("numero_invalido", "is", true)
     .eq("estado_consolidacion", "nuevo")
     .order("created_at", { ascending: false })
@@ -565,8 +531,6 @@ export async function getSeguimientosByPersonaId(
       paso,
       casa,
       lider,
-      ministerio,
-      nivel_discipulado,
       estado,
       fecha_programada
     `)
@@ -632,7 +596,7 @@ export async function getLlamadasAfirmacionByPersonaId(
 }
 
 export async function getTodasLasPersonasAdmin(
-  filtro: "sin-asignar" | "liberadas" | null = null
+  filtro: "sin-asignar" | "liberadas" | "afirmadas" | null = null
 ): Promise<PersonaListItem[]> {
   const supabase = await createClient()
   const currentUser = await getCurrentUserProfile()
@@ -656,10 +620,15 @@ export async function getTodasLasPersonasAdmin(
     query = query
       .or("asignado_a_id.is.null,casa_reino_id.is.null")
       .is("liberada_at", null)
+      .is("afirmada_at", null)
   } else if (filtro === "liberadas") {
-    query = query.not("liberada_at", "is", null)
+    query = query
+      .not("liberada_at", "is", null)
+      .is("afirmada_at", null)
+  } else if (filtro === "afirmadas") {
+    query = query.not("afirmada_at", "is", null)
   } else {
-    query = query.is("liberada_at", null)
+    query = query.is("liberada_at", null).is("afirmada_at", null)
   }
 
   const { data, error } = await query

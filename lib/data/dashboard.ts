@@ -7,7 +7,7 @@ export type DashboardStats = {
   nuevos: number
   activos: number
   pendientes: number
-  consolidados: number
+  afirmados: number
   seguimientosHoy: number
   programados: number
   visitasPendientesHoy: number
@@ -40,7 +40,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     nuevosRes,
     activosRes,
     pendientesRes,
-    consolidadosRes,
+    afirmadosRes,
     seguimientosHoyRes,
     programadosRes,
     visitasPendientesHoyRes,
@@ -49,34 +49,40 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     supabase
       .from("personas")
       .select("*", { count: "exact", head: true })
-      .eq("estado_consolidacion", "nuevo"),
+      .eq("estado_consolidacion", "nuevo")
+      .is("afirmada_at", null),
     supabase
       .from("personas")
       .select("*", { count: "exact", head: true })
-      .eq("estado_consolidacion", "activo"),
+      .eq("estado_consolidacion", "activo")
+      .is("afirmada_at", null),
     supabase
       .from("personas")
       .select("*", { count: "exact", head: true })
-      .eq("estado_consolidacion", "pendiente"),
+      .eq("estado_consolidacion", "pendiente")
+      .is("afirmada_at", null),
     supabase
       .from("personas")
       .select("*", { count: "exact", head: true })
-      .eq("estado_consolidacion", "consolidado"),
+      .not("afirmada_at", "is", null),
     supabase
       .from("seguimientos")
       .select("*", { count: "exact", head: true })
       .gte("fecha", start)
-      .lt("fecha", end),
+      .lt("fecha", end)
+      .lt("paso", 4),
     supabase
       .from("seguimientos")
       .select("*", { count: "exact", head: true })
-      .eq("fecha_programada", dateOnly),
+      .eq("fecha_programada", dateOnly)
+      .lt("paso", 4),
     supabase
       .from("seguimientos")
       .select("*", { count: "exact", head: true })
       .eq("tipo", "visita")
       .eq("estado", "pendiente")
-      .eq("fecha_programada", dateOnly),
+      .eq("fecha_programada", dateOnly)
+      .lt("paso", 4),
   ])
 
   const errors = [
@@ -84,7 +90,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     nuevosRes.error,
     activosRes.error,
     pendientesRes.error,
-    consolidadosRes.error,
+    afirmadosRes.error,
     seguimientosHoyRes.error,
     programadosRes.error,
     visitasPendientesHoyRes.error,
@@ -100,7 +106,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     nuevos: nuevosRes.count ?? 0,
     activos: activosRes.count ?? 0,
     pendientes: pendientesRes.count ?? 0,
-    consolidados: consolidadosRes.count ?? 0,
+    afirmados: afirmadosRes.count ?? 0,
     seguimientosHoy: seguimientosHoyRes.count ?? 0,
     programados: programadosRes.count ?? 0,
     visitasPendientesHoy: visitasPendientesHoyRes.count ?? 0,
@@ -153,7 +159,7 @@ export async function getDashboardNotifications(): Promise<
           ? "visita pendiente para hoy"
           : "visitas pendientes para hoy"
       }.`,
-      href: "/seguimientos/nuevo",
+      href: "/casas-reino/visitas",
     })
   }
 

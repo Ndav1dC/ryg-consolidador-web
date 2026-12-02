@@ -15,6 +15,7 @@ type Props = {
   personaId: string
   clases: EscuelaClase[]
   asistencias: AsistenciaClase[]
+  faltasRegistradas: number
   logrosConfirmados: number[]
   fechaHoy: string
   puedeFirmar: boolean
@@ -63,6 +64,7 @@ export function EscuelasCard({
   personaId,
   clases,
   asistencias,
+  faltasRegistradas,
   logrosConfirmados,
   fechaHoy,
   puedeFirmar,
@@ -361,6 +363,11 @@ export function EscuelasCard({
                         ? ` · ${estado.faltas} faltas`
                         : ""}
                     </span>
+                    {seccion.id === "miembros" ? (
+                      <span className="mt-1 block text-xs font-medium text-stone-600">
+                        Faltas registradas: {faltasRegistradas}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="text-sm font-bold text-amber-700">
                     {seccionAbierta === seccion.id ? "Cerrar" : "Ver clases"}

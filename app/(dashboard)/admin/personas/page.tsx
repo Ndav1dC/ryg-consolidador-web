@@ -36,9 +36,9 @@ const filtrosRapidos = [
   { label: "Nuevas", estado: "nuevo", asignacion: "" },
   { label: "Activas", estado: "activo", asignacion: "" },
   { label: "Pendientes", estado: "pendiente", asignacion: "" },
-  { label: "Consolidadas", estado: "consolidado", asignacion: "" },
   { label: "Sin asignar", estado: "", asignacion: "sin-asignar" },
   { label: "Casos especiales", estado: "", asignacion: "casos-especiales" },
+  { label: "Afirmadas", estado: "", asignacion: "afirmadas" },
   { label: "Liberadas", estado: "", asignacion: "liberadas" },
 ]
 
@@ -82,7 +82,9 @@ export default async function AdminPersonasPage({
   }
   const { buscar, estado, etapa, asignacion } = filtros
   const filtroDatos =
-    asignacion === "sin-asignar" || asignacion === "liberadas"
+    asignacion === "sin-asignar" ||
+    asignacion === "liberadas" ||
+    asignacion === "afirmadas"
       ? asignacion
       : null
   const supabase = await createClient()
@@ -218,6 +220,7 @@ export default async function AdminPersonasPage({
         persona.numero_invalido === true) ||
       (asignacion === "casos-especiales" &&
         personasConCasoEspecial.has(persona.id)) ||
+      (asignacion === "afirmadas" && Boolean(persona.afirmada_at)) ||
       (asignacion === "liberadas" && Boolean(persona.liberada_at))
 
     return (
@@ -297,7 +300,6 @@ export default async function AdminPersonasPage({
                   <option value="nuevo">Nuevo</option>
                   <option value="activo">Activo</option>
                   <option value="pendiente">Pendiente</option>
-                  <option value="consolidado">Consolidado</option>
                 </select>
               </div>
               <div>
@@ -337,6 +339,7 @@ export default async function AdminPersonasPage({
                   <option value="sin-asignar">Sin asignar</option>
                   <option value="numeros-invalidos">Números inválidos</option>
                   <option value="casos-especiales">Casos especiales</option>
+                  <option value="afirmadas">Afirmadas</option>
                   <option value="liberadas">Liberadas</option>
                 </select>
               </div>
@@ -398,6 +401,8 @@ export default async function AdminPersonasPage({
                     ? "Casos especiales"
                   : asignacion === "liberadas"
                     ? "Personas liberadas"
+                    : asignacion === "afirmadas"
+                      ? "Personas afirmadas"
                     : "Resultados"}
               </h2>
               <p className="mt-1 text-sm text-stone-500">
@@ -411,6 +416,7 @@ export default async function AdminPersonasPage({
             casas={casas}
             esColaSinAsignar={asignacion === "sin-asignar"}
             mostrarLiberadas={asignacion === "liberadas"}
+            mostrarAfirmadas={asignacion === "afirmadas"}
           />
         </section>
       </div>

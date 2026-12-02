@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache"
 import { getCurrentUserProfile } from "@/lib/auth/get-user"
 import { getSupabaseAdminClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
+import {
+  limpiarAvisosVisitaPersona,
+  limpiarRecordatoriosVisita,
+} from "@/lib/data/visitas-recordatorios"
 import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
 import {
   PLAZO_LIDER_DIAS_HABILES,
@@ -125,6 +129,22 @@ async function getVisitaPendiente(
   if (!data) {
     throw new Error("No se encontró la visita.")
   }
+  const { data: persona, error: personaError } = await supabase
+    .from("personas")
+    .select("afirmada_at")
+    .eq("id", data.persona_id)
+    .maybeSingle()
+
+  if (personaError) {
+    console.error("Error verificando estado de persona para visita:", personaError)
+    throw new Error("No se pudo verificar el estado de la persona.")
+  }
+  if (!persona) {
+    throw new Error("No se encontró la persona de la visita.")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("La persona quedó afirmada y ya no admite cambios de visita.")
+  }
   if (
     data.estado !== "pendiente" &&
     !(
@@ -229,6 +249,7 @@ export async function aplazarVisitaCasaReinoAction(
     throw new Error("La visita ya fue aplazada o reportada.")
   }
 
+  await limpiarRecordatoriosVisita(visita.id)
   revalidarCasa(visita.persona_id)
   return nuevaFechaLimite
 }
@@ -385,6 +406,11 @@ export async function registrarVisitaCasaReinoAction(
     throw new Error("La visita ya fue reportada.")
   }
 
+  if (input.estado === "realizada") {
+    await limpiarAvisosVisitaPersona(visita.persona_id)
+  } else {
+    await limpiarRecordatoriosVisita(visita.id)
+  }
   revalidarCasa(visita.persona_id)
 }
 
@@ -488,10 +514,30 @@ export async function guardarReporteCuidadoPastoralAction(
       casoEspecialMotivo,
       casoEspecialNecesita
     )
+  } else {
+    await limpiarNotificacionCasoEspecial(reporte.id, reporte.persona_id)
   }
 
   revalidatePath(`/personas/${reporte.persona_id}`)
   revalidatePath("/admin/personas")
+}
+
+async function limpiarNotificacionCasoEspecial(
+  reporteId: string,
+  personaId: string
+) {
+  const supabaseAdmin = getSupabaseAdminClient()
+  const { error } = await supabaseAdmin
+    .from("notificaciones")
+    .update({ leida_at: new Date().toISOString() })
+    .eq("tipo", "caso_especial_cuidado_pastoral")
+    .eq("href", `/personas/${personaId}?reporte=${reporteId}#cuidado-pastoral`)
+    .is("leida_at", null)
+
+  if (error) {
+    console.error("Error cerrando aviso de caso especial:", error)
+    throw new Error("No se pudo cerrar el aviso del caso especial.")
+  }
 }
 
 async function notificarCasoEspecial(

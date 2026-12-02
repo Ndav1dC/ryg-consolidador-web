@@ -13,6 +13,7 @@ export const FALTAS_REINICIO_MIEMBROS: number | null = null
 export type EscuelaFichaData = {
   clases: EscuelaClase[]
   asistencias: AsistenciaClase[]
+  faltasRegistradas: number
   puedeFirmar: boolean
   puedeQuitar: boolean
 }
@@ -185,9 +186,34 @@ export async function getEscuelaFichaData(
     lanzarError("Error consultando asistencia de escuelas:", asistenciasResult.error, "No se pudo cargar la asistencia.")
   }
 
+  const clases = (clasesResult.data ?? []) as EscuelaClase[]
+  const clasesMiembrosIds = clases
+    .filter((clase) => clase.escuela === "miembros")
+    .map((clase) => clase.id)
+  let faltasRegistradas = 0
+
+  if (clasesMiembrosIds.length > 0) {
+    const { count, error: historialError } = await supabase
+      .from("asistencia_clases_historial")
+      .select("id", { count: "exact", head: true })
+      .eq("persona_id", personaId)
+      .eq("asistio", false)
+      .in("clase_id", clasesMiembrosIds)
+
+    if (historialError) {
+      lanzarError(
+        "Error consultando historial de faltas de Escuela de Miembros:",
+        historialError,
+        "No se pudo cargar el historial de faltas."
+      )
+    }
+    faltasRegistradas = count ?? 0
+  }
+
   return {
-    clases: (clasesResult.data ?? []) as EscuelaClase[],
+    clases,
     asistencias: (asistenciasResult.data ?? []) as AsistenciaClase[],
+    faltasRegistradas,
     puedeFirmar:
       rolActivo === "lider_casa_reino" &&
       roles.includes("lider_casa_reino") &&
@@ -217,7 +243,9 @@ export async function getResumenSemanalEscuelas(
   const supabase = await createClient()
   let personasQuery = supabase
     .from("personas")
-    .select("id, nombre_completo, asignado_a_id, casa_reino_id")
+    .select(
+      "id, nombre_completo, asignado_a_id, casa_reino_id, liberada_at, afirmada_at"
+    )
     .not("asignado_a_id", "is", null)
     .not("casa_reino_id", "is", null)
     .order("nombre_completo", { ascending: true })
@@ -227,6 +255,8 @@ export async function getResumenSemanalEscuelas(
   }
   if (personaId) {
     personasQuery = personasQuery.eq("id", personaId)
+  } else {
+    personasQuery = personasQuery.is("liberada_at", null).is("afirmada_at", null)
   }
 
   const { data: personas, error: personasError } = await personasQuery

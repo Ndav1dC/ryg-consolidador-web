@@ -64,8 +64,6 @@ export function SeguimientosFilters({
           <option value="llamada">Llamada</option>
           <option value="visita">Visita</option>
           <option value="casita">Casita</option>
-          <option value="discipulado">Discipulado</option>
-          <option value="ministerio">Ministerio</option>
           <option value="otro">Otro</option>
         </select>
       </div>
@@ -87,7 +85,6 @@ export function SeguimientosFilters({
           <option value="nuevo">Nuevo</option>
           <option value="activo">Activo</option>
           <option value="pendiente">Pendiente</option>
-          <option value="consolidado">Consolidado</option>
         </select>
       </div>
 

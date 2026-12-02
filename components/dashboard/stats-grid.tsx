@@ -9,7 +9,7 @@ const items = (stats: DashboardStats) => [
   { label: "Nuevos", value: stats.nuevos },
   { label: "Activos", value: stats.activos },
   { label: "Pendientes", value: stats.pendientes },
-  { label: "Consolidados", value: stats.consolidados },
+  { label: "Afirmados", value: stats.afirmados },
   { label: "Seguimientos hoy", value: stats.seguimientosHoy },
   { label: "Programados hoy", value: stats.programados },
 ]

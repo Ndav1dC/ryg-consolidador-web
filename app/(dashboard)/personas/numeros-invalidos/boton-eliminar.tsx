@@ -18,7 +18,7 @@ export function BotonEliminar({
 
   const handleEliminar = async () => {
     const confirmado = window.confirm(
-      `¿Estás seguro de eliminar definitivamente a ${nombrePersona}?\n\nEsta acción eliminará sus seguimientos, notas, notificaciones y avance de discipulado. No se puede deshacer.`
+      `¿Estás seguro de eliminar definitivamente a ${nombrePersona}?\n\nEsta acción eliminará sus seguimientos, notas, notificaciones y registros históricos. No se puede deshacer.`
     )
 
     if (!confirmado) return

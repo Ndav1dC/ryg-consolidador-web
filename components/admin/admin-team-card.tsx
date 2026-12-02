@@ -5,7 +5,6 @@ type AdminTeamMember = {
   asignadas: number
   activas: number
   pendientes: number
-  consolidadas: number
 }
 
 type AdminTeamCardProps = {
@@ -129,15 +128,6 @@ export function AdminTeamCard({
                       </p>
                     </div>
 
-                    <div>
-                      <p className="text-sm font-bold text-sky-700">
-                        {miembro.consolidadas}
-                      </p>
-
-                      <p className="mt-0.5 text-[10px] text-stone-500">
-                        Consolidadas
-                      </p>
-                    </div>
                   </div>
                 </div>
               </div>

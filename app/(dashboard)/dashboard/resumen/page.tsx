@@ -16,7 +16,7 @@ export default async function DashboardResumenPage() {
         <div className="mx-auto max-w-6xl space-y-6">
           <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <h2 className="text-xl font-semibold text-stone-900">
-              Resumen del ministerio
+              Resumen general
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-stone-600">
               Aquí puedes ver cuántas personas están en proceso, cuántos
@@ -53,9 +53,9 @@ export default async function DashboardResumenPage() {
                   </span>
                 </p>
                 <p>
-                  Personas consolidadas:{" "}
+                  Personas afirmadas:{" "}
                   <span className="font-semibold text-stone-900">
-                    {stats.consolidados}
+                    {stats.afirmados}
                   </span>
                 </p>
               </div>

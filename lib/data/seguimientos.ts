@@ -12,8 +12,6 @@ export type SeguimientoListItem = {
   paso: number | null
   casa: string | null
   lider: string | null
-  ministerio: string | null
-  nivel_discipulado: string | null
   estado: string | null
   fecha_programada: string | null
   persona: {
@@ -36,8 +34,6 @@ type SeguimientoRow = {
   paso: number | null
   casa: string | null
   lider: string | null
-  ministerio: string | null
-  nivel_discipulado: string | null
   estado: string | null
   fecha_programada: string | null
   persona:
@@ -79,8 +75,6 @@ export async function getSeguimientos(params?: {
       paso,
       casa,
       lider,
-      ministerio,
-      nivel_discipulado,
       estado,
       fecha_programada,
       persona:personas (
@@ -110,8 +104,6 @@ export async function getSeguimientos(params?: {
     paso: item.paso,
     casa: item.casa,
     lider: item.lider,
-    ministerio: item.ministerio,
-    nivel_discipulado: item.nivel_discipulado,
     estado: item.estado,
     fecha_programada: item.fecha_programada,
     persona: Array.isArray(item.persona) ? item.persona[0] ?? null : item.persona,
@@ -132,8 +124,6 @@ export async function getSeguimientos(params?: {
         item.estado,
         item.casa,
         item.lider,
-        item.ministerio,
-        item.nivel_discipulado,
       ]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(value))

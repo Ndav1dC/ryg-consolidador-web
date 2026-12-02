@@ -21,7 +21,7 @@ function formatDate(value?: string | null) {
 function badgeClass(value?: string | null) {
   const normalized = String(value ?? "").toLowerCase()
 
-  if (normalized === "consolidado" || normalized === "completado") {
+  if (normalized === "completado") {
     return "bg-emerald-100 text-emerald-700"
   }
 
@@ -38,6 +38,20 @@ function badgeClass(value?: string | null) {
   }
 
   return "bg-stone-100 text-stone-700"
+}
+
+function statusLabel(value?: string | null) {
+  if (!value) return "Sin estado"
+  if (value.toLowerCase() === "consolidado") return "Registro histórico"
+  return value
+}
+
+function tipoLabel(value?: string | null) {
+  if (!value) return "-"
+  if (value.toLowerCase() === "discipulado" || value.toLowerCase() === "ministerio") {
+    return "Registro histórico"
+  }
+  return value
 }
 
 export function SeguimientosTable({ items }: Props) {
@@ -80,16 +94,18 @@ export function SeguimientosTable({ items }: Props) {
                       item.persona?.estado_consolidacion
                     )}`}
                   >
-                    {item.persona?.estado_consolidacion ?? "Sin estado"}
+                    {statusLabel(item.persona?.estado_consolidacion)}
                   </span>
                 </td>
 
                 <td className="px-4 py-4 align-top capitalize text-stone-700">
-                  {item.tipo ?? "-"}
+                  {tipoLabel(item.tipo)}
                 </td>
 
                 <td className="px-4 py-4 align-top text-stone-700">
-                  {item.paso ?? "-"}
+                  {item.paso !== null && item.paso > 3
+                    ? "Registro histórico"
+                    : item.paso ?? "-"}
                 </td>
 
                 <td className="px-4 py-4 align-top text-stone-700">
@@ -102,13 +118,17 @@ export function SeguimientosTable({ items }: Props) {
                       item.estado
                     )}`}
                   >
-                    {item.estado ?? "Sin estado"}
+                    {statusLabel(item.estado)}
                   </span>
                 </td>
 
                 <td className="px-4 py-4 align-top text-stone-700">
                   <div className="max-w-[260px]">
-                    {item.resultado || item.observaciones || "-"}
+                    {item.tipo?.toLowerCase() === "discipulado" ||
+                    item.tipo?.toLowerCase() === "ministerio" ||
+                    (item.paso !== null && item.paso > 3)
+                      ? "Registro histórico"
+                      : item.resultado || item.observaciones || "-"}
                   </div>
                 </td>
 

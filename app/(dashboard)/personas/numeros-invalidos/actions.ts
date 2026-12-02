@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
+import { limpiarAvisosVisitaPersona } from "@/lib/data/visitas-recordatorios"
 import { createClient } from "@/lib/supabase/server"
 import {
   getActiveRole,
@@ -51,7 +52,6 @@ function revalidarPaginas(personaId?: string) {
   revalidatePath("/personas/nuevos")
   revalidatePath("/personas/numeros-invalidos")
   revalidatePath("/seguimientos")
-  revalidatePath("/seguimientos/nuevo")
   revalidatePath("/dashboard")
   revalidatePath("/admin")
   revalidatePath("/admin/personas")
@@ -84,7 +84,7 @@ export async function corregirYReactivarNumeroAction(formData: FormData) {
   const { data: persona, error: personaError } = await supabase
     .from("personas")
     .select(
-      "id, nombre_completo, asignado_a_id, numero_invalido, liberada_at"
+      "id, nombre_completo, asignado_a_id, numero_invalido, liberada_at, afirmada_at"
     )
     .eq("id", personaId)
     .single()
@@ -96,7 +96,8 @@ export async function corregirYReactivarNumeroAction(formData: FormData) {
   if (
     persona.asignado_a_id !== userId ||
     !persona.numero_invalido ||
-    persona.liberada_at
+    persona.liberada_at ||
+    persona.afirmada_at
   ) {
     throw new Error("Solo puedes corregir números inválidos de personas asignadas a ti.")
   }
@@ -116,6 +117,7 @@ export async function corregirYReactivarNumeroAction(formData: FormData) {
     .eq("asignado_a_id", userId)
     .eq("numero_invalido", true)
     .is("liberada_at", null)
+    .is("afirmada_at", null)
     .select("id")
     .maybeSingle()
 
@@ -187,6 +189,7 @@ export async function liberarNumeroInvalidoAction(formData: FormData) {
     throw new Error("La persona ya no está asignada a ti o no es un número inválido.")
   }
 
+  await limpiarAvisosVisitaPersona(personaId, true)
   revalidarPaginas(personaId)
   redirect("/personas/numeros-invalidos")
 }
@@ -202,7 +205,7 @@ export async function eliminarPersonaAction(formData: FormData) {
 
   const { data: persona, error: personaError } = await supabase
     .from("personas")
-    .select("id, nombre_completo")
+    .select("id, nombre_completo, afirmada_at")
     .eq("id", personaId)
     .maybeSingle()
 
@@ -216,6 +219,9 @@ export async function eliminarPersonaAction(formData: FormData) {
   if (!persona) {
     revalidarPaginas()
     redirect("/admin/personas")
+  }
+  if (persona.afirmada_at) {
+    throw new Error("Reactiva a la persona antes de eliminarla.")
   }
 
   const { error: notificacionesError } = await supabase
@@ -262,7 +268,7 @@ export async function eliminarPersonaAction(formData: FormData) {
   if (discipuladoError) {
     console.error("Error eliminando discipulado:", discipuladoError)
     throw new Error(
-      `No se pudo eliminar el avance de discipulado: ${discipuladoError.message}`
+      `No se pudo eliminar el registro histórico: ${discipuladoError.message}`
     )
   }
 
