@@ -165,13 +165,13 @@ export function Sidebar({
   const tituloSeccion = esAdminActivo
     ? "Módulo administrativo"
     : esLiderCasaActivo
-      ? "Proceso de discipulado"
+      ? "Casa del Reino"
       : "Proceso de consolidación"
 
   const descripcionSeccion = esAdminActivo
     ? "Supervisa personas, equipo, asignaciones y resultados."
     : esLiderCasaActivo
-      ? "Acompaña a las personas en discipulado y consolidación."
+      ? "Acompaña a las personas de tus casas mediante visitas y cuidado pastoral."
       : "Gestiona las personas asignadas a tu proceso."
 
   const etiquetaRol = esAdminActivo
@@ -202,7 +202,7 @@ export function Sidebar({
           {esAdminActivo
             ? "Gestión y supervisión"
             : esLiderCasaActivo
-              ? "Acompañamiento espiritual"
+              ? "Cuidado pastoral y acompañamiento"
               : "Seguimiento personal"}
         </p>
 

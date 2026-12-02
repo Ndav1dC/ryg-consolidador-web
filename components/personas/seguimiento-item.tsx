@@ -4,6 +4,7 @@ type Props = {
   seguimiento: SeguimientoItem
   index: number
   isLast?: boolean
+  userRol?: string
 }
 
 function formatDate(value?: string | null) {
@@ -19,7 +20,7 @@ function formatDate(value?: string | null) {
   }).format(date)
 }
 
-function getTitle(seguimiento: SeguimientoItem) {
+function getTitle(seguimiento: SeguimientoItem, userRol: string) {
   switch (seguimiento.tipo) {
     case "llamada":
       return "Primera llamada"
@@ -28,7 +29,9 @@ function getTitle(seguimiento: SeguimientoItem) {
     case "casa_reino":
       return "Ubicación en Casa del Reino"
     case "discipulado":
-      return "Proceso de discipulado"
+      return userRol === "lider_casa_reino"
+        ? "Cuidado pastoral"
+        : "Proceso de discipulado"
     case "ministerio":
       return "Servicio en ministerio"
     default:
@@ -36,12 +39,14 @@ function getTitle(seguimiento: SeguimientoItem) {
   }
 }
 
-function getMeta(seguimiento: SeguimientoItem) {
+function getMeta(seguimiento: SeguimientoItem, userRol: string) {
   switch (seguimiento.tipo) {
     case "casa_reino":
       return seguimiento.casa || "Sin casa asignada"
     case "discipulado":
-      return seguimiento.nivel_discipulado || "Sin nivel registrado"
+      return userRol === "lider_casa_reino"
+        ? "Acompañamiento en Casa del Reino"
+        : seguimiento.nivel_discipulado || "Sin nivel registrado"
     case "ministerio":
       return seguimiento.ministerio || "Sin ministerio registrado"
     default:
@@ -71,11 +76,20 @@ export function SeguimientoItemCard({
   seguimiento,
   index,
   isLast = false,
+  userRol = "",
 }: Props) {
-  const title = getTitle(seguimiento)
-  const meta = getMeta(seguimiento)
+  const title = getTitle(seguimiento, userRol)
+  const meta = getMeta(seguimiento, userRol)
   const fecha = formatDate(seguimiento.fecha)
   const programada = formatDate(seguimiento.fecha_programada)
+  const observaciones =
+    userRol === "lider_casa_reino"
+      ? seguimiento.observaciones
+          ?.split("\n")
+          .filter((linea) => !/\bNivel\s+[123]\b/i.test(linea))
+          .join("\n")
+          .trim()
+      : seguimiento.observaciones
 
   return (
     <article className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm lg:p-5">
@@ -143,7 +157,8 @@ export function SeguimientoItemCard({
               </div>
             ) : null}
 
-            {seguimiento.nivel_discipulado ? (
+            {seguimiento.nivel_discipulado &&
+            userRol !== "lider_casa_reino" ? (
               <div className="rounded-2xl bg-stone-50 px-3 py-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
                   Discipulado
@@ -173,13 +188,13 @@ export function SeguimientoItemCard({
             ) : null}
           </div>
 
-          {seguimiento.observaciones ? (
+          {observaciones ? (
             <div className="mt-4 rounded-2xl border border-stone-200 bg-stone-50/70 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
                 Observaciones
               </p>
               <p className="mt-2 text-sm leading-6 text-stone-700">
-                {seguimiento.observaciones}
+                {observaciones}
               </p>
             </div>
           ) : null}

@@ -96,6 +96,16 @@ export default function DashboardLayout({ children }: Props) {
     router.refresh()
   }
 
+  useEffect(() => {
+    const tituloPorRol: Record<UserRole, string> = {
+      afirmador: "Afirmadores",
+      lider_casa_reino: "Líder de Casa del Reino",
+      admin: "Administrador",
+    }
+
+    document.title = `Reino y Gloria | ${tituloPorRol[rolActivo]}`
+  }, [rolActivo])
+
   if (!mounted) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50">

@@ -172,7 +172,9 @@ export async function getPersonas(
     .select(PERSONA_SELECT)
     .order("created_at", { ascending: false })
 
-  query = query.is("liberada_at", null)
+  query = query
+    .is("liberada_at", null)
+    .not("numero_invalido", "is", true)
 
   if (rolActivo === "lider_casa_reino") {
     const casasIds = await getCasasReinoIdsDeLider(userData.id)
@@ -229,7 +231,12 @@ export async function getPersonas(
   return personasVisibles
 }
 
-export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
+export type PersonaNueva = PersonaListItem & {
+  afirmador_nombre?: string | null
+  visita_fecha_limite?: string | null
+}
+
+export async function getPersonasNuevas(): Promise<PersonaNueva[]> {
   const supabase = await createClient()
   const currentUser = await getCurrentUserProfile()
 
@@ -246,6 +253,7 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
       .select(PERSONA_SELECT)
       .eq("asignado_a_id", userData.id)
       .is("liberada_at", null)
+      .not("numero_invalido", "is", true)
       .eq("estado_consolidacion", "nuevo")
       .order("created_at", { ascending: false })
 
@@ -267,7 +275,7 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
       .select(PERSONA_SELECT)
       .in("casa_reino_id", casasIds)
       .is("liberada_at", null)
-      .gte("etapa_actual", 4)
+      .not("numero_invalido", "is", true)
       .order("created_at", { ascending: false })
 
     if (error) {
@@ -275,9 +283,74 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
       throw new Error("No se pudieron cargar las personas nuevas.")
     }
 
-    return ((data ?? []) as PersonaListItem[]).filter(
-      debeIniciarNivelUno
+    const personas = (data ?? []) as PersonaListItem[]
+    const personaIds = personas.map((persona) => persona.id)
+    if (personaIds.length === 0) return []
+
+    const { data: visitas, error: visitasError } = await supabase
+      .from("visitas_casa_reino")
+      .select("persona_id, estado, fecha_limite, created_at")
+      .in("persona_id", personaIds)
+      .order("created_at", { ascending: false })
+
+    if (visitasError) {
+      console.error("Error cargando visitas de los nuevos:", visitasError)
+      throw new Error("No se pudieron cargar las visitas de Casa del Reino.")
+    }
+
+    const visitaPorPersona = new Map<
+      string,
+      { estado: string; fecha_limite: string }
+    >()
+    for (const visita of visitas ?? []) {
+      const actual = visitaPorPersona.get(visita.persona_id)
+      if (!actual) {
+        visitaPorPersona.set(visita.persona_id, {
+          estado: visita.estado,
+          fecha_limite: visita.fecha_limite,
+        })
+      }
+    }
+
+    const personasPendientes = personas.filter(
+      (persona) => visitaPorPersona.get(persona.id)?.estado !== "realizada"
     )
+    const afirmadorIds = [
+      ...new Set(
+        personasPendientes
+          .map((persona) => persona.asignado_a_id)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ]
+    const afirmadorNombrePorId = new Map<string, string>()
+
+    if (afirmadorIds.length > 0) {
+      const { data: afirmadores, error: afirmadoresError } = await supabase
+        .from("usuarios")
+        .select("id, nombre")
+        .in("id", afirmadorIds)
+
+      if (afirmadoresError) {
+        console.error("Error cargando afirmadores de las personas nuevas:", afirmadoresError)
+        throw new Error("No se pudieron cargar los afirmadores asignados.")
+      }
+
+      for (const afirmador of afirmadores ?? []) {
+        afirmadorNombrePorId.set(
+          afirmador.id,
+          afirmador.nombre || "Sin nombre"
+        )
+      }
+    }
+
+    return personasPendientes.map((persona) => ({
+      ...persona,
+      afirmador_nombre: persona.asignado_a_id
+        ? afirmadorNombrePorId.get(persona.asignado_a_id) ?? "Afirmador"
+        : null,
+      visita_fecha_limite:
+        visitaPorPersona.get(persona.id)?.fecha_limite ?? null,
+    }))
   }
 
   if (rolActivo !== "admin") return []
@@ -287,6 +360,7 @@ export async function getPersonasNuevas(): Promise<PersonaListItem[]> {
     .select(PERSONA_SELECT)
     .is("asignado_a_id", null)
     .is("liberada_at", null)
+    .not("numero_invalido", "is", true)
     .eq("estado_consolidacion", "nuevo")
     .order("created_at", { ascending: false })
 

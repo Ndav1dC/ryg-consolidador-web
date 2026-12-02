@@ -60,11 +60,15 @@ function ordenarSeguimientos(
   })
 }
 
-function getEtapaLabel(paso: number | null) {
+function getEtapaLabel(paso: number | null, rolActivo: string) {
   if (paso === 1) return "Etapa 1 · Primera llamada"
   if (paso === 2) return "Etapa 2 · Asistencia al culto"
   if (paso === 3) return "Etapa 3 · Casa del Reino"
-  if (paso === 4) return "Etapa 4 · Discipulado"
+  if (paso === 4) {
+    return rolActivo === "lider_casa_reino"
+      ? "Etapa 4 · Cuidado pastoral"
+      : "Etapa 4 · Discipulado"
+  }
   if (paso === 5) return "Etapa 5 · Departamento y consolidación"
 
   return "Seguimiento"
@@ -249,7 +253,7 @@ export default async function SeguimientosPage({
                     <div key={seguimiento.id}>
                       <div className="mb-2">
                         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-                          {getEtapaLabel(seguimiento.paso)}
+                          {getEtapaLabel(seguimiento.paso, rolActivo)}
                         </span>
                       </div>
 
@@ -257,6 +261,7 @@ export default async function SeguimientosPage({
                         seguimiento={seguimiento}
                         index={index}
                         isLast={index === seguimientos.length - 1}
+                        userRol={rolActivo}
                       />
                     </div>
                   ))}
@@ -322,7 +327,12 @@ export default async function SeguimientosPage({
                     </p>
 
                     <p className="mt-2 text-sm font-semibold text-stone-900">
-                      {personaSeleccionada.proximo_paso || "No definido"}
+                      {rolActivo === "lider_casa_reino" &&
+                      /\bnivel\s+[123]\b/i.test(
+                        personaSeleccionada.proximo_paso || ""
+                      )
+                        ? "Cuidado pastoral y acompañamiento"
+                        : personaSeleccionada.proximo_paso || "No definido"}
                     </p>
                   </div>
                 </div>

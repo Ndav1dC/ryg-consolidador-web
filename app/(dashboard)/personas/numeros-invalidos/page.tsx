@@ -5,7 +5,11 @@ import {
   getActiveRole,
   getCurrentUserProfile,
 } from "@/lib/auth/get-user"
-import { corregirYReactivarNumeroAction } from "./actions"
+import { BotonEliminar } from "./boton-eliminar"
+import {
+  corregirYReactivarNumeroAction,
+  liberarNumeroInvalidoAction,
+} from "./actions"
 
 type PersonaNumeroInvalido = {
   id: string
@@ -13,11 +17,6 @@ type PersonaNumeroInvalido = {
   celular: string
   created_at: string | null
   ultima_gestion_fecha: string | null
-}
-
-type SeguimientoInvalido = {
-  persona_id: string
-  fecha: string | null
 }
 
 function formatearFecha(fecha: string | null | undefined) {
@@ -62,81 +61,41 @@ export default async function NumerosInvalidosPage() {
 
   const usuario = currentUser.profile
   const rolActivo = await getActiveRole(usuario.roles)
+  const esAfirmador =
+    rolActivo === "afirmador" && usuario.roles.includes("afirmador")
+  const esAdmin = rolActivo === "admin" && usuario.roles.includes("admin")
 
-  if (
-    rolActivo !== "afirmador" ||
-    !usuario.roles.includes("afirmador")
-  ) {
+  if (!esAfirmador && !esAdmin) {
     redirect("/personas")
   }
 
-  const { data: seguimientos, error: seguimientosError } =
-    await supabase
-      .from("seguimientos")
-      .select("persona_id, fecha")
-      .eq("afirmador_id", usuario.id)
-      .eq("resultado", "numero_invalido")
-      .order("fecha", { ascending: false })
+  let consultaInvalidos = supabase
+    .from("personas")
+    .select(
+      "id, nombre_completo, celular, created_at, ultima_gestion_fecha"
+    )
+    .eq("numero_invalido", true)
+    .is("liberada_at", null)
+    .order("ultima_gestion_fecha", {
+      ascending: false,
+      nullsFirst: false,
+    })
 
-  if (seguimientosError) {
+  if (esAfirmador) {
+    consultaInvalidos = consultaInvalidos.eq("asignado_a_id", usuario.id)
+  }
+
+  const { data: personasInvalidas, error: personasError } =
+    await consultaInvalidos
+
+  if (personasError) {
     throw new Error(
-      `No se pudieron consultar los seguimientos inválidos: ${seguimientosError.message}`
+      `No se pudieron consultar las personas inválidas: ${personasError.message}`
     )
   }
 
-  const seguimientosInvalidos =
-    (seguimientos ?? []) as SeguimientoInvalido[]
-
-  const personaIds = [
-    ...new Set(
-      seguimientosInvalidos.map(
-        (seguimiento) => seguimiento.persona_id
-      )
-    ),
-  ]
-
-  let numerosInvalidos: PersonaNumeroInvalido[] = []
-
-  if (personaIds.length > 0) {
-    const { data: personas, error: personasError } =
-      await supabase
-        .from("personas")
-        .select(
-          "id, nombre_completo, celular, created_at, ultima_gestion_fecha"
-        )
-        .in("id", personaIds)
-        .eq("numero_invalido", true)
-
-    if (personasError) {
-      throw new Error(
-        `No se pudieron consultar las personas inválidas: ${personasError.message}`
-      )
-    }
-
-    numerosInvalidos =
-      (personas ?? []) as PersonaNumeroInvalido[]
-  }
-
-  const fechaInvalidaPorPersona =
-    new Map<string, string | null>()
-
-  for (const seguimiento of seguimientosInvalidos) {
-    if (!fechaInvalidaPorPersona.has(seguimiento.persona_id)) {
-      fechaInvalidaPorPersona.set(
-        seguimiento.persona_id,
-        seguimiento.fecha
-      )
-    }
-  }
-
-  numerosInvalidos.sort((a, b) => {
-    const fechaA =
-      fechaInvalidaPorPersona.get(a.id) ?? ""
-    const fechaB =
-      fechaInvalidaPorPersona.get(b.id) ?? ""
-
-    return fechaB.localeCompare(fechaA)
-  })
+  const numerosInvalidos =
+    (personasInvalidas ?? []) as PersonaNumeroInvalido[]
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -154,10 +113,9 @@ export default async function NumerosInvalidosPage() {
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
-            Aquí aparecen únicamente las personas que tú marcaste
-            con número inválido. Corrige el celular para
-            reactivarlas en la Etapa 1, o elimínalas si fueron
-            registradas por error.
+            {esAfirmador
+              ? "Aquí aparecen las personas asignadas a ti con número inválido. Corrige el celular para reactivarlas en la Etapa 2 o libéralas con un motivo."
+              : "Aquí aparecen las personas con número inválido. Si fue un error de registro, puedes eliminarlas definitivamente."}
           </p>
         </div>
 
@@ -176,7 +134,7 @@ export default async function NumerosInvalidosPage() {
           </h2>
 
           <p className="mt-2 text-sm text-stone-600">
-            Las personas que marques como “Número inválido”
+            Las personas marcadas como “Número inválido o equivocado”
             aparecerán aquí.
           </p>
         </section>
@@ -184,9 +142,7 @@ export default async function NumerosInvalidosPage() {
         <section className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
           <div className="divide-y divide-stone-100">
             {numerosInvalidos.map((persona) => {
-              const fechaInvalida =
-                fechaInvalidaPorPersona.get(persona.id) ??
-                persona.ultima_gestion_fecha
+              const fechaInvalida = persona.ultima_gestion_fecha
 
               return (
                 <article
@@ -215,38 +171,85 @@ export default async function NumerosInvalidosPage() {
                     </div>
 
                     <div className="flex flex-col gap-3 sm:flex-row lg:justify-end">
-                      <form
-                        action={
-                          corregirYReactivarNumeroAction
-                        }
-                      >
-                        <input
-                          type="hidden"
-                          name="persona_id"
-                          value={persona.id}
-                        />
-
-                        <div className="flex flex-col gap-2 sm:flex-row">
+                      {esAfirmador ? (
+                        <>
+                          <form action={corregirYReactivarNumeroAction}>
                           <input
-                            name="celular"
-                            type="tel"
-                            defaultValue={
-                              persona.celular || ""
-                            }
-                            placeholder="Nuevo celular"
-                            className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-amber-500 sm:w-48"
-                            required
+                            type="hidden"
+                            name="persona_id"
+                            value={persona.id}
                           />
 
-                          <button
-                            type="submit"
-                            className="rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-600"
-                          >
-                            Corregir y reactivar
-                          </button>
-                        </div>
-                      </form>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                              <input
+                                name="celular"
+                                type="tel"
+                                defaultValue={persona.celular || ""}
+                                placeholder="Nuevo celular"
+                                className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-amber-500 sm:w-48"
+                                required
+                              />
 
+                              <button
+                                type="submit"
+                                className="rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-600"
+                              >
+                                Corregir y reactivar
+                              </button>
+                            </div>
+                          </form>
+                          <form
+                            action={liberarNumeroInvalidoAction}
+                            className="flex flex-col gap-2"
+                          >
+                            <input
+                              type="hidden"
+                              name="persona_id"
+                              value={persona.id}
+                            />
+                            <select
+                              name="motivo"
+                              defaultValue=""
+                              required
+                              aria-label="Motivo para liberar"
+                              className="min-h-11 rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                            >
+                              <option value="" disabled>
+                                Motivo para liberar
+                              </option>
+                              <option value="no_volvio_servicio_sin_contacto_amigo">
+                                No volvió y no se contactó a un amigo
+                              </option>
+                              <option value="numero_invalido">
+                                Número inválido
+                              </option>
+                              <option value="rechazo">
+                                Rechazó continuar
+                              </option>
+                              <option value="otro">Otro</option>
+                            </select>
+                            <input
+                              name="detalle"
+                              type="text"
+                              maxLength={500}
+                              placeholder="Detalle si eliges Otro"
+                              aria-label="Detalle del motivo"
+                              className="min-h-11 rounded-xl border border-stone-300 px-3 text-sm"
+                            />
+                            <button
+                              type="submit"
+                              className="min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                            >
+                              Liberar con motivo
+                            </button>
+                          </form>
+                        </>
+                      ) : (
+                        <BotonEliminar
+                          personaId={persona.id}
+                          nombrePersona={persona.nombre_completo}
+                        />
+                      )}
                     </div>
                   </div>
                 </article>

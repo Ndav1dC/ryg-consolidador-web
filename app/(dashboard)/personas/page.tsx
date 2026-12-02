@@ -27,7 +27,7 @@ export default async function PersonasPage() {
         title="Mis personas"
         subtitle={
           esLiderCasa
-            ? "Personas que ya iniciaron discipulado o completaron su proceso."
+            ? "Personas de tus Casas del Reino en cuidado pastoral."
             : "Personas que estás acompañando en el proceso de consolidación."
         }
         notifications={notifications}
@@ -41,13 +41,13 @@ export default async function PersonasPage() {
               <div>
                 <h2 className="text-lg font-semibold text-stone-900">
                   {esLiderCasa
-                    ? "Personas en discipulado y consolidadas"
+                    ? "Personas en cuidado pastoral"
                     : "Personas en proceso"}
                 </h2>
 
                 <p className="mt-1 text-sm text-stone-500">
                   {esLiderCasa
-                    ? "Aquí aparecen las personas que ya iniciaron el Nivel 1 y las consolidadas."
+                    ? "Aquí aparecen las personas que acompañas en tus Casas del Reino."
                     : "Revisa el estado y entra al detalle de cada persona."}
                 </p>
               </div>
@@ -71,7 +71,7 @@ export default async function PersonasPage() {
             ) : (
               <div className="rounded-3xl border border-dashed border-stone-300 bg-stone-50 p-8 text-sm text-stone-500 md:col-span-2 xl:col-span-3">
                 {esLiderCasa
-                  ? "Todavía no tienes personas que hayan iniciado el discipulado."
+                  ? "Todavía no tienes personas en cuidado pastoral."
                   : "No hay personas registradas para mostrar."}
               </div>
             )}

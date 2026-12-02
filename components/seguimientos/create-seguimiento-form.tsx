@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { createSeguimientoAction } from "@/app/(dashboard)/seguimientos/nuevo/actions"
 import type { PersonaListItem } from "@/lib/data/personas"
@@ -55,7 +55,13 @@ function getEtapaOptions(rol: string = "") {
   ]
 
   if (rol === "afirmador") return opciones.slice(0, 3)
-  if (rol === "lider_casa_reino") return opciones.slice(3)
+  if (rol === "lider_casa_reino") {
+    return opciones.slice(3).map((opcion) =>
+      opcion.value === "4"
+        ? { ...opcion, label: "Etapa 4 - Cuidado pastoral" }
+        : opcion
+    )
+  }
   return opciones
 }
 
@@ -315,6 +321,31 @@ function StepFourFields({
   )
 }
 
+function StepFourLeaderFields({
+  nivelSiguiente,
+}: {
+  nivelSiguiente: string
+}) {
+  return (
+    <>
+      <input
+        type="hidden"
+        name="nivel_discipulado"
+        value={nivelSiguiente}
+      />
+      <input type="hidden" name="termino_nivel" value="no" />
+      <div className="lg:col-span-2 rounded-2xl border border-amber-100 bg-amber-50 p-4">
+        <p className="text-sm font-semibold text-stone-900">
+          Cuidado pastoral
+        </p>
+        <p className="mt-1 text-sm text-stone-600">
+          Registra el acompañamiento realizado en la Casa del Reino.
+        </p>
+      </div>
+    </>
+  )
+}
+
 function StepFiveFields() {
   const [sirveEnDepartamento, setSirveEnDepartamento] = useState("")
 
@@ -385,15 +416,21 @@ function StepSpecificFields({
   etapa,
   nivelSiguiente,
   nivelesCompletados,
+  userRol,
 }: {
   etapa: string
   nivelSiguiente: string
   nivelesCompletados: string[]
+  userRol: string
 }) {
   if (etapa === "1") return <StepOneFields />
   if (etapa === "2") return <StepTwoFields />
   if (etapa === "3") return <StepThreeFields />
   if (etapa === "4") {
+    if (userRol === "lider_casa_reino") {
+      return <StepFourLeaderFields nivelSiguiente={nivelSiguiente} />
+    }
+
     return (
       <StepFourFields
         nivelSiguiente={nivelSiguiente}
@@ -464,15 +501,20 @@ export function CreateSeguimientoForm({
     }
   }, [etapaBloqueada, etapaInicial, etapa, userRol])
 
-  const meta = useMemo(
-    () => etapaMeta[etapa] ?? etapaMeta[primeraEtapa],
-    [etapa, primeraEtapa]
-  )
+  const meta =
+    userRol === "lider_casa_reino" && etapa === "4"
+      ? {
+          tipo: "discipulado",
+          titulo: "Etapa 4: Cuidado pastoral",
+          descripcion:
+            "Registra el acompañamiento realizado en la Casa del Reino.",
+        }
+      : etapaMeta[etapa] ?? etapaMeta[primeraEtapa]
 
   function getRolLabel(rol: string) {
     if (rol === "afirmador") return "Afirmador (Etapas 1-3)"
     if (rol === "lider_casa_reino") {
-      return "Líder de Casa del Reino (Etapas 4-5)"
+      return "Líder de Casa del Reino"
     }
     if (rol === "admin") return "Administrador"
     return rol
@@ -755,6 +797,7 @@ export function CreateSeguimientoForm({
             etapa={etapa}
             nivelSiguiente={nivelSiguiente}
             nivelesCompletados={nivelesCompletados}
+            userRol={userRol}
           />
 
           <div className="lg:col-span-2">

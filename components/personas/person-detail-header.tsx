@@ -3,6 +3,7 @@ import type { PersonaDetail } from "@/lib/data/personas"
 
 type Props = {
   persona: PersonaDetail
+  userRol?: string
 }
 
 function formatHeaderDate(value?: string | null) {
@@ -18,7 +19,7 @@ function formatHeaderDate(value?: string | null) {
   }).format(date)
 }
 
-export function PersonDetailHeader({ persona }: Props) {
+export function PersonDetailHeader({ persona, userRol = "" }: Props) {
   return (
     <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm lg:p-6">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
@@ -66,7 +67,10 @@ export function PersonDetailHeader({ persona }: Props) {
                   Próximo paso
                 </p>
                 <p className="mt-1 text-sm font-semibold text-stone-900">
-                  {persona.proximo_paso || "No definido"}
+                  {userRol === "lider_casa_reino" &&
+                  /\bnivel\s+[123]\b/i.test(persona.proximo_paso || "")
+                    ? "Cuidado pastoral y acompañamiento"
+                    : persona.proximo_paso || "No definido"}
                 </p>
               </div>
 

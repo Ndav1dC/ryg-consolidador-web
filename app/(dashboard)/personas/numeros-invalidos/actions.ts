@@ -8,6 +8,13 @@ import {
   getCurrentUserProfile,
 } from "@/lib/auth/get-user"
 
+const MOTIVOS_LIBERACION = [
+  "no_volvio_servicio_sin_contacto_amigo",
+  "numero_invalido",
+  "rechazo",
+  "otro",
+] as const
+
 async function verificarAfirmador() {
   const supabase = await createClient()
   const currentUser = await getCurrentUserProfile()
@@ -26,7 +33,7 @@ async function verificarAfirmador() {
     )
   }
 
-  return supabase
+  return { supabase, userId: currentUser.profile.id }
 }
 
 async function verificarAdministrador() {
@@ -55,7 +62,7 @@ function revalidarPaginas(personaId?: string) {
 }
 
 export async function corregirYReactivarNumeroAction(formData: FormData) {
-  const supabase = await verificarAfirmador()
+  const { supabase, userId } = await verificarAfirmador()
 
   const personaId = String(formData.get("persona_id") ?? "").trim()
   const celularIngresado = String(formData.get("celular") ?? "").trim()
@@ -76,7 +83,9 @@ export async function corregirYReactivarNumeroAction(formData: FormData) {
 
   const { data: persona, error: personaError } = await supabase
     .from("personas")
-    .select("id, nombre_completo")
+    .select(
+      "id, nombre_completo, asignado_a_id, numero_invalido, liberada_at"
+    )
     .eq("id", personaId)
     .single()
 
@@ -84,18 +93,31 @@ export async function corregirYReactivarNumeroAction(formData: FormData) {
     console.error("Error consultando persona para reactivar:", personaError)
     throw new Error("No se encontró la persona que deseas reactivar.")
   }
+  if (
+    persona.asignado_a_id !== userId ||
+    !persona.numero_invalido ||
+    persona.liberada_at
+  ) {
+    throw new Error("Solo puedes corregir números inválidos de personas asignadas a ti.")
+  }
 
-  const { error: actualizarError } = await supabase
+  const { data: personaActualizada, error: actualizarError } = await supabase
     .from("personas")
     .update({
       celular,
       numero_invalido: false,
-      etapa_actual: 1,
-      estado_consolidacion: "pendiente",
-      proximo_paso: "Etapa 1 - Primera llamada",
+      etapa_actual: 2,
+      asignado_at: new Date().toISOString(),
+      estado_consolidacion: "activo",
+      proximo_paso: "Etapa 2 - Llamadas de afirmación",
       ultima_gestion_fecha: null,
     })
     .eq("id", personaId)
+    .eq("asignado_a_id", userId)
+    .eq("numero_invalido", true)
+    .is("liberada_at", null)
+    .select("id")
+    .maybeSingle()
 
   if (actualizarError) {
     console.error("Error reactivando número:", actualizarError)
@@ -103,9 +125,70 @@ export async function corregirYReactivarNumeroAction(formData: FormData) {
       `No se pudo corregir el número: ${actualizarError.message}`
     )
   }
+  if (!personaActualizada) {
+    throw new Error("No se pudo reactivar la persona; verifica que siga asignada a ti.")
+  }
 
   revalidarPaginas(personaId)
   redirect(`/personas/${personaId}`)
+}
+
+export async function liberarNumeroInvalidoAction(formData: FormData) {
+  const { supabase, userId } = await verificarAfirmador()
+  const personaId = String(formData.get("persona_id") ?? "").trim()
+  const motivo = String(formData.get("motivo") ?? "").trim()
+  const detalle = String(formData.get("detalle") ?? "").trim()
+
+  if (!personaId) {
+    throw new Error("No se pudo identificar a la persona.")
+  }
+  const motivoValido = MOTIVOS_LIBERACION.find(
+    (opcion) => opcion === motivo
+  )
+  if (!motivoValido) {
+    throw new Error("Selecciona un motivo válido para liberar a la persona.")
+  }
+  if (motivoValido === "otro" && !detalle) {
+    throw new Error("Escribe el motivo de liberación.")
+  }
+
+  const etiquetas: Record<(typeof MOTIVOS_LIBERACION)[number], string> = {
+    no_volvio_servicio_sin_contacto_amigo:
+      "No volvió al servicio y no se contactó a un amigo",
+    numero_invalido: "Número inválido",
+    rechazo: "Rechazó continuar",
+    otro: detalle,
+  }
+  const motivoFinal = etiquetas[motivoValido]
+
+  if (motivoFinal.length > 500) {
+    throw new Error("El motivo no puede superar los 500 caracteres.")
+  }
+
+  const { data: personaLiberada, error } = await supabase
+    .from("personas")
+    .update({
+      liberada_at: new Date().toISOString(),
+      motivo_liberacion: motivoFinal,
+      liberada_por: userId,
+    })
+    .eq("id", personaId)
+    .eq("asignado_a_id", userId)
+    .eq("numero_invalido", true)
+    .is("liberada_at", null)
+    .select("id")
+    .maybeSingle()
+
+  if (error) {
+    console.error("Error liberando persona con número inválido:", error)
+    throw new Error("No se pudo liberar a la persona.")
+  }
+  if (!personaLiberada) {
+    throw new Error("La persona ya no está asignada a ti o no es un número inválido.")
+  }
+
+  revalidarPaginas(personaId)
+  redirect("/personas/numeros-invalidos")
 }
 
 export async function eliminarPersonaAction(formData: FormData) {

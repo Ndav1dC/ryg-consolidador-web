@@ -589,7 +589,7 @@ export async function createSeguimientoAction(formData: FormData) {
       : resultado
 
   const observacionesConResultadoNivel =
-    paso === 4 && nivelValidado
+    paso === 4 && nivelValidado && rolActivo !== "lider_casa_reino"
       ? [
           observaciones,
           terminoNivel === "sí"
@@ -715,7 +715,10 @@ export async function createSeguimientoAction(formData: FormData) {
 
   if (paso === 3 && rolActivo !== "afirmador") {
     siguienteEtapa = 4
-    proximoPaso = "Etapa 4 - Iniciar discipulado (Nivel 1)"
+    proximoPaso =
+      rolActivo === "lider_casa_reino"
+        ? "Etapa 4 - Cuidado pastoral"
+        : "Etapa 4 - Iniciar discipulado"
     estadoPersona = "activo"
   }
 
@@ -727,7 +730,11 @@ export async function createSeguimientoAction(formData: FormData) {
 
   if (paso === 4) {
     const nivelActual = nivelValidado!
-    if (terminoNivel === "no") {
+    if (rolActivo === "lider_casa_reino") {
+      siguienteEtapa = 4
+      proximoPaso = "Continuar cuidado pastoral y acompañamiento"
+      estadoPersona = "activo"
+    } else if (terminoNivel === "no") {
       siguienteEtapa = 4
       proximoPaso = `Etapa 4 - Continuar discipulado (${nivelActual})`
       estadoPersona = "activo"

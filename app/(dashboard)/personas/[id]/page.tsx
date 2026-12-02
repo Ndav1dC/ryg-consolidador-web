@@ -196,6 +196,7 @@ export default async function PersonaDetailPage({ params }: Props) {
       <section className="px-4 py-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-6">
           <PersonDetailHeader
+            userRol={rolActivo}
             persona={
               esAfirmador
                 ? { ...persona, etapa_actual: etapaAfirmador }
@@ -503,7 +504,10 @@ export default async function PersonaDetailPage({ params }: Props) {
                     <span className="font-medium text-stone-900">
                       Próximo paso:
                     </span>{" "}
-                    {persona.proximo_paso || "No definido"}
+                    {esLiderCasa &&
+                    /\bnivel\s+[123]\b/i.test(persona.proximo_paso || "")
+                      ? "Cuidado pastoral y acompañamiento"
+                      : persona.proximo_paso || "No definido"}
                   </p>
 
                   <p>
@@ -523,8 +527,9 @@ export default async function PersonaDetailPage({ params }: Props) {
                 </p>
 
                 <p className="mt-1 text-sm text-emerald-700">
-                  Registra los niveles de discipulado y, cuando estén
-                  completos, registra el ministerio de la persona.
+                  {esLiderCasa
+                    ? "Acompaña a las personas de tu Casa del Reino con cuidado pastoral."
+                    : "Registra el avance de la persona y el ministerio donde sirve."}
                 </p>
               </section>
 
@@ -559,7 +564,10 @@ export default async function PersonaDetailPage({ params }: Props) {
                     <span className="font-medium text-stone-900">
                       Próximo paso:
                     </span>{" "}
-                    {persona.proximo_paso || "No definido"}
+                    {esLiderCasa &&
+                    /\bnivel\s+[123]\b/i.test(persona.proximo_paso || "")
+                      ? "Cuidado pastoral y acompañamiento"
+                      : persona.proximo_paso || "No definido"}
                   </p>
                 </div>
               </section>

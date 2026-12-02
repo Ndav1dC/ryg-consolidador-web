@@ -20,6 +20,7 @@ type PersonaLlamadas = {
   liberada_at: string | null
   etapa_actual: number | null
   casa_reino_id: string | null
+  numero_invalido: boolean | null
 }
 
 const MOTIVOS_LIBERACION = [
@@ -58,7 +59,7 @@ async function obtenerPersonaYValidarRol(personaId: string) {
   const { data: persona, error } = await supabase
     .from("personas")
     .select(
-      "id, asignado_a_id, asignado_at, liberada_at, etapa_actual, casa_reino_id"
+      "id, asignado_a_id, asignado_at, liberada_at, etapa_actual, casa_reino_id, numero_invalido"
     )
     .eq("id", personaId)
     .maybeSingle()
@@ -173,11 +174,14 @@ export async function confirmarAsignacionAction(personaId: string) {
 
 export async function registrarLlamadaAction(
   personaId: string,
-  contesto: boolean,
+  resultado: "contesto" | "no_contesto" | "numero_invalido",
   notas: string
 ) {
-  if (typeof contesto !== "boolean" || typeof notas !== "string") {
-    throw new Error("Indica si la persona contestó.")
+  if (
+    !["contesto", "no_contesto", "numero_invalido"].includes(resultado) ||
+    typeof notas !== "string"
+  ) {
+    throw new Error("Indica un resultado y una nota válidos.")
   }
 
   const {
@@ -188,6 +192,10 @@ export async function registrarLlamadaAction(
   if (normalizarEtapaAfirmador(persona.etapa_actual) !== 2) {
     throw new Error("Confirma la Etapa 1 antes de registrar llamadas.")
   }
+  if (persona.numero_invalido) {
+    throw new Error("Corrige el número desde la lista de números inválidos antes de llamar.")
+  }
+  const contesto = resultado === "contesto"
   const now = new Date()
   const { fechaHoy } = validarVentanaDeLlamadas(
     persona.asignado_at,
@@ -207,6 +215,9 @@ export async function registrarLlamadaAction(
   }
 
   const nota = notas.trim()
+  if (nota.replace(/\s/g, "").length < 5) {
+    throw new Error("La nota debe tener al menos 5 caracteres sin contar espacios.")
+  }
   if (nota.length > 2000) {
     throw new Error("La nota no puede superar los 2000 caracteres.")
   }
@@ -238,10 +249,18 @@ export async function registrarLlamadaAction(
             proximo_paso: "Etapa 3 - Acompañamiento semanal",
             ultima_gestion_fecha: fechaHoy,
           }
-        : {
-            proximo_paso: "Etapa 1 - Reintentar llamada",
+        : resultado === "numero_invalido"
+          ? {
+              numero_invalido: true,
+              etapa_actual: 2,
+              estado_consolidacion: "activo",
+              proximo_paso: "Número inválido - corregir celular",
+              ultima_gestion_fecha: fechaHoy,
+            }
+          : {
+              proximo_paso: "Etapa 2 - Reintentar llamada",
             ultima_gestion_fecha: fechaHoy,
-          }
+            }
     )
     .eq("id", personaId)
 
