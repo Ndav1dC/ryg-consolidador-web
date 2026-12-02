@@ -4,6 +4,7 @@ import { Topbar } from "@/components/dashboard/topbar"
 import { PersonDetailHeader } from "@/components/personas/person-detail-header"
 import { LlamadasAfirmacionCard } from "@/components/personas/llamadas-afirmacion-card"
 import { ProcesoAfirmador } from "@/components/personas/proceso-afirmador"
+import { LogrosCard } from "@/components/personas/logros-card"
 import { CuidadoPastoral } from "@/components/casas-reino/cuidado-pastoral"
 import {
   getPersonaById,
@@ -11,6 +12,7 @@ import {
   getSeguimientosByPersonaId,
 } from "@/lib/data/personas"
 import { getReportesCuidadoPastoral } from "@/lib/data/casa-reino"
+import { getLogrosDePersona } from "@/lib/data/logros"
 import { getContextoEtapaAfirmador } from "@/lib/data/etapas-afirmador"
 import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 import {
@@ -106,6 +108,7 @@ export default async function PersonaDetailPage({ params }: Props) {
 
   const roles = userData?.profile?.roles || []
   const rolActivo = await getActiveRole(roles)
+  const logros = await getLogrosDePersona(persona.id)
 
   const esLiderCasa = rolActivo === "lider_casa_reino"
   const esAfirmador = rolActivo === "afirmador"
@@ -282,6 +285,15 @@ export default async function PersonaDetailPage({ params }: Props) {
                 roles.includes("admin") ||
                 roles.includes("lider_casa_reino")
               }
+            />
+          ) : null}
+
+          {roles.includes("admin") || esLiderCasa || esAfirmador ? (
+            <LogrosCard
+              personaId={persona.id}
+              logros={logros}
+              puedeMarcar={esLiderCasa}
+              puedeQuitar={roles.includes("admin")}
             />
           ) : null}
 

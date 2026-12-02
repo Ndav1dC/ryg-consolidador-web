@@ -3,7 +3,10 @@ import "server-only"
 import { createClient } from "@/lib/supabase/server"
 import { getSupabaseAdminClient } from "@/lib/supabase/admin"
 import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
-import { sumarDiasHabiles } from "@/lib/utils/dias-habiles"
+import {
+  PLAZO_VISITA_DIAS,
+  sumarDiasCalendarioBogota,
+} from "@/lib/utils/dias-habiles"
 import type {
   ReporteCuidadoPastoral,
   VisitaCasaReino,
@@ -12,16 +15,6 @@ import type {
 type PersonaCasa = {
   id: string
   casa_reino_id: string | null
-}
-
-function sumarDiasCalendario(fecha: string, dias: number) {
-  const date = new Date(`${fecha}T12:00:00-05:00`)
-  date.setUTCDate(date.getUTCDate() + dias)
-  return [
-    date.getUTCFullYear(),
-    String(date.getUTCMonth() + 1).padStart(2, "0"),
-    String(date.getUTCDate()).padStart(2, "0"),
-  ].join("-")
 }
 
 export function semanaInicioBogota(value: string | Date = new Date()) {
@@ -64,7 +57,7 @@ export async function asegurarReportesCuidadoPastoral(
   }
 
   for (const reporte of vencidos ?? []) {
-    const domingo = sumarDiasCalendario(reporte.semana_inicio, 6)
+    const domingo = sumarDiasCalendarioBogota(reporte.semana_inicio, 6)
     const cerradoAt = `${domingo}T23:59:00-05:00`
     const { error } = await supabaseAdmin
       .from("reportes_cuidado_pastoral")
@@ -147,7 +140,10 @@ export async function crearVisitaInicialSiCorresponde(
         persona_id: personaId,
         casa_reino_id: casaReinoId,
         lider_id: casa.lider_responsable_id,
-        fecha_limite: sumarDiasHabiles(llamadaRealizadaAt, 5),
+        fecha_limite: sumarDiasCalendarioBogota(
+          llamadaRealizadaAt,
+          PLAZO_VISITA_DIAS
+        ),
         estado: "pendiente",
       },
       { onConflict: "persona_id", ignoreDuplicates: true }

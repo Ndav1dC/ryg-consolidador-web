@@ -2,6 +2,9 @@ const TIME_ZONE = "America/Bogota"
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000
 
+export const PLAZO_VISITA_DIAS = 5
+export const PLAZO_LIDER_DIAS_HABILES = 2
+
 function fechaBogota(value: string | Date) {
   const isDateKey = typeof value === "string" && DATE_KEY_PATTERN.test(value)
   const date = isDateKey
@@ -32,6 +35,25 @@ function fechaBogota(value: string | Date) {
   }
 
   return `${year}-${month}-${day}`
+}
+
+export function sumarDiasCalendarioBogota(
+  fecha: string | Date,
+  cantidad: number
+): string {
+  if (!Number.isInteger(cantidad)) {
+    throw new RangeError("La cantidad de días calendario debe ser un entero.")
+  }
+
+  const [year, month, day] = fechaBogota(fecha).split("-").map(Number)
+  const current = new Date(Date.UTC(year, month - 1, day, 12))
+  current.setUTCDate(current.getUTCDate() + cantidad)
+
+  return [
+    current.getUTCFullYear(),
+    String(current.getUTCMonth() + 1).padStart(2, "0"),
+    String(current.getUTCDate()).padStart(2, "0"),
+  ].join("-")
 }
 
 export function sumarDiasHabiles(

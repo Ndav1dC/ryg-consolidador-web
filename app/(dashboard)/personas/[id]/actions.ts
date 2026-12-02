@@ -351,3 +351,159 @@ export async function liberarPersonaAction(
 
   revalidarPersona(personaId)
 }
+
+function esFechaLogroValida(fecha: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false
+  const date = new Date(`${fecha}T12:00:00-05:00`)
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === fecha
+  )
+}
+
+export async function marcarLogro(
+  personaId: string,
+  logroId: number,
+  fechaLogro: string
+) {
+  if (!isValidUUID(personaId)) {
+    throw new Error("No se pudo identificar a la persona.")
+  }
+  if (!Number.isInteger(logroId) || logroId < 1) {
+    throw new Error("Selecciona un logro válido.")
+  }
+  if (!esFechaLogroValida(fechaLogro)) {
+    throw new Error("Indica una fecha válida para el logro.")
+  }
+  if (fechaLogro > fechaClaveBogota(new Date())) {
+    throw new Error("La fecha del logro no puede ser futura.")
+  }
+
+  const currentUser = await getCurrentUserProfile()
+  if (!currentUser) {
+    throw new Error("Debes iniciar sesión para registrar logros.")
+  }
+  const esAdmin = currentUser.profile.roles.includes("admin")
+  const esLider = currentUser.profile.roles.includes("lider_casa_reino")
+  if (!esAdmin && !esLider) {
+    throw new Error("Solo el líder responsable o un administrador puede marcar logros.")
+  }
+
+  const supabase = await createClient()
+  const { data: persona, error: personaError } = await supabase
+    .from("personas")
+    .select("id, casa_reino_id")
+    .eq("id", personaId)
+    .maybeSingle()
+
+  if (personaError) {
+    console.error("Error consultando persona para registrar logro:", personaError)
+    throw new Error("No se pudo consultar la persona.")
+  }
+  if (!persona) {
+    throw new Error("No se encontró la persona.")
+  }
+
+  if (!esAdmin) {
+    if (!persona.casa_reino_id) {
+      throw new Error("La persona aún no tiene una Casa del Reino.")
+    }
+
+    const { data: casa, error: casaError } = await supabase
+      .from("casas_reino")
+      .select("lider_responsable_id")
+      .eq("id", persona.casa_reino_id)
+      .maybeSingle()
+
+    if (casaError) {
+      console.error("Error validando líder de Casa del Reino:", casaError)
+      throw new Error("No se pudo validar la Casa del Reino.")
+    }
+    if (casa?.lider_responsable_id !== currentUser.profile.id) {
+      throw new Error("Solo el líder responsable de la Casa del Reino puede marcar logros.")
+    }
+  }
+
+  const { data: logro, error: logroError } = await supabase
+    .from("logros")
+    .select("id")
+    .eq("id", logroId)
+    .maybeSingle()
+
+  if (logroError) {
+    console.error("Error verificando logro:", logroError)
+    throw new Error("No se pudo verificar el logro.")
+  }
+  if (!logro) {
+    throw new Error("El logro seleccionado no existe.")
+  }
+
+  const requisitoId = logroId === 6 ? 5 : logroId === 7 ? 6 : null
+  if (requisitoId !== null) {
+    const { data: requisito, error: requisitoError } = await supabase
+      .from("persona_logros")
+      .select("logro_id")
+      .eq("persona_id", personaId)
+      .eq("logro_id", requisitoId)
+      .maybeSingle()
+
+    if (requisitoError) {
+      console.error("Error verificando logro requisito:", requisitoError)
+      throw new Error("No se pudo verificar el logro requerido.")
+    }
+    if (!requisito) {
+      throw new Error(
+        `Para marcar este logro primero se debe registrar el logro ${requisitoId}.`
+      )
+    }
+  }
+
+  const { error: saveError } = await supabase
+    .from("persona_logros")
+    .upsert(
+      {
+        persona_id: personaId,
+        logro_id: logroId,
+        fecha_logro: fechaLogro,
+        registrado_por: currentUser.profile.id,
+      },
+      { onConflict: "persona_id,logro_id" }
+    )
+
+  if (saveError) {
+    console.error("Error guardando logro de persona:", saveError)
+    throw new Error("No se pudo guardar el logro.")
+  }
+
+  revalidarPersona(personaId)
+}
+
+export async function quitarLogroAction(personaId: string, logroId: number) {
+  if (!isValidUUID(personaId) || !Number.isInteger(logroId) || logroId < 1) {
+    throw new Error("No se pudo identificar el logro.")
+  }
+
+  const currentUser = await getCurrentUserProfile()
+  if (!currentUser?.profile.roles.includes("admin")) {
+    throw new Error("Solo un administrador puede quitar logros.")
+  }
+
+  const supabase = await createClient()
+  const { data: removed, error } = await supabase
+    .from("persona_logros")
+    .delete()
+    .eq("persona_id", personaId)
+    .eq("logro_id", logroId)
+    .select("id")
+    .maybeSingle()
+
+  if (error) {
+    console.error("Error quitando logro de persona:", error)
+    throw new Error("No se pudo quitar el logro.")
+  }
+  if (!removed) {
+    throw new Error("El logro no estaba registrado para esta persona.")
+  }
+
+  revalidarPersona(personaId)
+}

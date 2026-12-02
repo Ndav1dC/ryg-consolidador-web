@@ -9,6 +9,10 @@ import {
 } from "@/app/(dashboard)/casas-reino/actions"
 import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
 import { obtenerSemaforoVisitaCasaReino } from "@/lib/utils/semaforo-visita-casa-reino"
+import {
+  PLAZO_LIDER_DIAS_HABILES,
+  PLAZO_VISITA_DIAS,
+} from "@/lib/utils/dias-habiles"
 import type { CausaNoVisita } from "@/types/database"
 import type { VisitaCasaReinoPendiente } from "@/lib/data/casa-reino"
 
@@ -213,15 +217,19 @@ function ReporteVisitaForm({ visita }: { visita: VisitaCasaReinoPendiente }) {
   function aplazar() {
     setError("")
     setMensaje("")
-    if (notaAplazamiento.trim().length < 5) {
-      setError("Escribe una nota de al menos 5 caracteres para aplazar.")
+    if (notaAplazamiento.replace(/\s/g, "").length < 5) {
+      setError(
+        "Escribe una nota de al menos 5 caracteres sin espacios para aplazar."
+      )
       return
     }
 
     startPostpone(async () => {
       try {
         await aplazarVisitaCasaReinoAction(visita.id, notaAplazamiento)
-        setMensaje("Se concedieron cinco días hábiles adicionales.")
+        setMensaje(
+          `Se concedieron ${PLAZO_VISITA_DIAS} días calendario adicionales.`
+        )
         setNotaAplazamiento("")
         router.refresh()
       } catch (actionError) {
@@ -395,7 +403,7 @@ function ReporteVisitaForm({ visita }: { visita: VisitaCasaReinoPendiente }) {
           </label>
           {causa === "lider" ? (
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-              Se asignarán tres días hábiles obligatorios y no se podrá
+              Se asignarán {PLAZO_LIDER_DIAS_HABILES} días hábiles obligatorios y no se podrá
               continuar hasta realizar la visita.
             </p>
           ) : null}
@@ -418,7 +426,7 @@ function ReporteVisitaForm({ visita }: { visita: VisitaCasaReinoPendiente }) {
         ) : visita.estado === "pendiente" ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <label className="flex-1 text-sm font-medium text-stone-800">
-              Nota del aplazamiento (mínimo 5 caracteres)
+              Nota del aplazamiento (mínimo 5 caracteres sin espacios)
               <textarea
                 value={notaAplazamiento}
                 onChange={(event) => setNotaAplazamiento(event.target.value)}

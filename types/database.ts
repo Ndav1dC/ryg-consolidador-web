@@ -155,6 +155,22 @@ export type ReporteCuidadoPastoral = {
   created_at: string
 }
 
+export type Logro = {
+  id: number
+  nombre: string
+  orden: number
+}
+
+export type PersonaLogro = {
+  id: string
+  persona_id: string
+  logro_id: number
+  fecha_logro: string
+  registrado_por: string | null
+  nota: string | null
+  created_at: string
+}
+
 type AdminTable<Row, Insert, Update> = {
   Row: Row
   Insert: Insert
@@ -247,6 +263,17 @@ export type CasaReinoAdminDatabase = {
             >
           >,
         Partial<Omit<ReporteCuidadoPastoral, "id" | "created_at">>
+      >
+      logros: AdminTable<
+        Logro,
+        Pick<Logro, "id" | "nombre" | "orden">,
+        Partial<Logro>
+      >
+      persona_logros: AdminTable<
+        PersonaLogro,
+        Pick<PersonaLogro, "persona_id" | "logro_id" | "fecha_logro"> &
+          Partial<Pick<PersonaLogro, "registrado_por" | "nota">>,
+        Partial<Omit<PersonaLogro, "id" | "created_at">>
       >
     }
     Views: Record<string, never>

@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache"
 import { getCurrentUserProfile } from "@/lib/auth/get-user"
 import { createClient } from "@/lib/supabase/server"
 import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
-import { sumarDiasHabiles } from "@/lib/utils/dias-habiles"
+import {
+  PLAZO_LIDER_DIAS_HABILES,
+  PLAZO_VISITA_DIAS,
+  sumarDiasCalendarioBogota,
+  sumarDiasHabiles,
+} from "@/lib/utils/dias-habiles"
 import type {
   CausaNoVisita,
   ReporteCuidadoPastoral,
@@ -176,8 +181,10 @@ export async function aplazarVisitaCasaReinoAction(
     throw new Error("Escribe una nota para el aplazamiento.")
   }
   const nota = notaIngresada.trim()
-  if (nota.length < 5 || nota.length > 2000) {
-    throw new Error("La nota del aplazamiento debe tener entre 5 y 2000 caracteres.")
+  if (nota.replace(/\s/g, "").length < 5 || nota.length > 2000) {
+    throw new Error(
+      "La nota debe tener al menos 5 caracteres sin espacios y no superar 2000 caracteres."
+    )
   }
   if (visita.plazo_extendido) {
     throw new Error("La visita ya recibió su única extensión de plazo.")
@@ -187,7 +194,7 @@ export async function aplazarVisitaCasaReinoAction(
   const { data: updated, error } = await supabase
     .from("visitas_casa_reino")
     .update({
-      fecha_limite: sumarDiasHabiles(hoy, 5),
+      fecha_limite: sumarDiasCalendarioBogota(hoy, PLAZO_VISITA_DIAS),
       plazo_extendido: true,
       programada_para: null,
       nota_aplazamiento: nota,
@@ -323,7 +330,10 @@ export async function registrarVisitaCasaReinoAction(
     : null
   const diasExtra =
     causaNoVisita === "lider"
-      ? sumarDiasHabiles(fechaClaveBogota(new Date()), 3)
+      ? sumarDiasHabiles(
+          fechaClaveBogota(new Date()),
+          PLAZO_LIDER_DIAS_HABILES
+        )
       : null
   const { data: updated, error } = await supabase
     .from("visitas_casa_reino")

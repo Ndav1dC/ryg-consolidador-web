@@ -120,23 +120,25 @@ export function ProcesoAfirmador({
 
         <div className="w-full rounded-2xl border border-stone-200 bg-stone-50 p-4 lg:max-w-sm">
           <p className="text-sm font-semibold text-stone-900">
-            Asignación actual
+            Etapa 1: Asignación
           </p>
-          <p className="mt-2 text-sm text-stone-700">
-            Afirmador: {afirmadorNombre || "Sin asignar"}
-          </p>
-          <p className="mt-1 text-sm text-stone-700">
-            Casa del Reino: {casaNombre || "Sin asignar"}
-          </p>
-          <p className="mt-1 text-sm text-stone-700">
-            Líder: {liderNombre || "Sin asignar"}
-          </p>
+          {casaNombre ? (
+            <p className="mt-2 text-xs text-stone-600">
+              Casa del Reino: {casaNombre} · Líder:{" "}
+              {liderNombre || "Sin líder asignado"}
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-amber-800">
+              Falta que el administrador asigne la Casa del Reino. Podrás
+              empezar las llamadas cuando esté asignada.
+            </p>
+          )}
 
           {etapaActual === 1 ? (
             <div className="mt-4">
-              {!asignacionCompleta ? (
+              {!asignacionCompleta && casaNombre ? (
                 <p className="text-sm text-amber-800">
-                  Esperando asignación del administrador.
+                  Esperando que el administrador complete la asignación.
                 </p>
               ) : null}
               <button
