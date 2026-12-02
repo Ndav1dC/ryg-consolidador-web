@@ -22,13 +22,13 @@ import { normalizarEtapaAfirmador } from "@/lib/utils/etapa-afirmador"
 import type { PersonaListItem } from "@/lib/data/personas"
 import { ReactivarPersonaButton } from "./reactivar-persona-button"
 
-type Afirmador = {
+export type Afirmador = {
   id: string
   nombre: string | null
   personas_asignadas: number
 }
 
-type CasaReino = {
+export type CasaReino = {
   id: string
   nombre: string
   lider_nombre: string | null
@@ -43,7 +43,7 @@ type AssignmentChange = {
 }
 
 type Props = {
-  personas: PersonaListItem[]
+  personas: Array<PersonaListItem & { caso_especial?: boolean }>
   afirmadores: Afirmador[]
   casas: CasaReino[]
   esColaSinAsignar: boolean
@@ -333,7 +333,7 @@ function asignarEtiqueta(
   }
 }
 
-function AssignmentDialog({
+export function AssignmentDialog({
   persona,
   afirmadores,
   casas,
@@ -369,6 +369,9 @@ function AssignmentDialog({
     "Afirmador sin nombre"
   const casaSeleccionada =
     casas.find((casa) => casa.id === casaReinoId)?.nombre || "Casa del Reino"
+  const liderCasaSeleccionado =
+    casas.find((casa) => casa.id === casaReinoId)?.lider_nombre ||
+    "Sin líder asignado"
   const nombreAfirmadorActual = guardado
     ? afirmadorId
       ? afirmadorSeleccionado
@@ -540,6 +543,9 @@ function AssignmentDialog({
               <p className="mt-1 break-words text-base font-semibold text-stone-900">
                 {nombreCasaActual}
               </p>
+              <p className="mt-1 break-words text-xs text-stone-600">
+                Líder responsable: {liderCasaSeleccionado}
+              </p>
             </div>
           </div>
 
@@ -614,6 +620,62 @@ function AssignmentDialog({
   )
 }
 
+export function AsignarPersonaDesdeFicha({
+  persona,
+  afirmadores,
+  casas,
+}: {
+  persona: PersonaListItem
+  afirmadores: Afirmador[]
+  casas: CasaReino[]
+}) {
+  const [personaActual, setPersonaActual] = useState(persona)
+  const [abierto, setAbierto] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  function cerrar() {
+    setAbierto(false)
+    requestAnimationFrame(() => triggerRef.current?.focus())
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700"
+      >
+        Asignar Casa del Reino
+      </button>
+      {abierto ? (
+        <AssignmentDialog
+          persona={personaActual}
+          afirmadores={afirmadores}
+          casas={casas}
+          nombreAfirmador={
+            afirmadores.find(
+              (afirmador) => afirmador.id === personaActual.asignado_a_id
+            )?.nombre || "Sin asignar"
+          }
+          nombreCasa={
+            casas.find((casa) => casa.id === personaActual.casa_reino_id)
+              ?.nombre || "Sin asignar"
+          }
+          alGuardar={(afirmadorId, casaReinoId) => {
+            setPersonaActual((actual) => ({
+              ...actual,
+              asignado_a_id: afirmadorId,
+              casa_reino_id: casaReinoId,
+            }))
+          }}
+          cerrar={cerrar}
+        />
+      ) : null}
+    </>
+  )
+}
+
 export function PersonasDelegacion({
   personas,
   afirmadores,
@@ -637,6 +699,10 @@ export function PersonasDelegacion({
   const grupos = useMemo(
     () => agruparPorDia(personas, filtroDia),
     [personas, filtroDia]
+  )
+  const personasEnFiltroDia = grupos.reduce(
+    (total, grupo) => total + grupo.personas.length,
+    0
   )
   const afirmadoresPorId = useMemo(
     () =>
@@ -756,59 +822,67 @@ export function PersonasDelegacion({
     )
   }
 
-  function renderCard(persona: PersonaListItem) {
+  function renderCard(
+    persona: PersonaListItem & { caso_especial?: boolean }
+  ) {
     return (
       <article
         key={persona.id}
-        className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+        className="flex h-full min-w-0 flex-col rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
       >
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           {esColaSinAsignar ? (
-            <input
-              type="checkbox"
-              checked={seleccionadas.includes(persona.id)}
-              onChange={() => toggleSeleccion(persona.id)}
-              aria-label={`Seleccionar a ${persona.nombre_completo}`}
-              className="mt-1 h-5 w-5 shrink-0 rounded border-stone-300 text-amber-600 focus:ring-amber-600"
-            />
+            <div className="mt-1 flex shrink-0 items-start">
+              <input
+                type="checkbox"
+                checked={seleccionadas.includes(persona.id)}
+                onChange={() => toggleSeleccion(persona.id)}
+                aria-label={`Seleccionar a ${persona.nombre_completo}`}
+                className="h-5 w-5 shrink-0 rounded border-stone-300 text-amber-600 focus:ring-amber-600"
+              />
+            </div>
           ) : null}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h3 className="break-words font-semibold text-stone-900">
+          <div className="flex h-full min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="min-w-0">
+                <h3 className="break-words text-base font-semibold leading-6 text-stone-900">
                   {persona.nombre_completo}
                 </h3>
-                <p className="mt-1 text-sm text-stone-600">
+                <p className="mt-1 break-words text-sm text-stone-600">
                   {persona.celular || "Sin teléfono"}
                 </p>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${estadoClasses(persona.estado_consolidacion)}`}>
-                {estadoLabel(persona.estado_consolidacion)}
-              </span>
-            </div>
-
-            <p className="mt-3 text-xs font-medium text-stone-600">
-              {etapaLabel(persona.etapa_actual)}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${persona.asignado_a_id ? "bg-stone-100 text-stone-700" : "bg-amber-50 text-amber-800"}`}>
-                Afirmador: {nombreAfirmador(persona.asignado_a_id)}
-              </span>
-              <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${persona.casa_reino_id ? "bg-stone-100 text-stone-700" : "bg-amber-50 text-amber-800"}`}>
-                Casa del Reino: {nombreCasa(persona.casa_reino_id)}
-              </span>
+              <div className="flex min-w-0 flex-wrap gap-2">
+                <span className={`max-w-full break-words rounded-full px-3 py-1.5 text-xs font-semibold ${estadoClasses(persona.estado_consolidacion)}`}>
+                  {estadoLabel(persona.estado_consolidacion)}
+                </span>
+                <span className="max-w-full break-words rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-700">
+                  {etapaLabel(persona.etapa_actual)}
+                </span>
+                <span className={`max-w-full break-words rounded-full px-3 py-1.5 text-xs font-semibold ${persona.asignado_a_id ? "bg-stone-100 text-stone-700" : "bg-amber-50 text-amber-800"}`}>
+                  Afirmador: {nombreAfirmador(persona.asignado_a_id)}
+                </span>
+                <span className={`max-w-full break-words rounded-full px-3 py-1.5 text-xs font-semibold ${persona.casa_reino_id ? "bg-stone-100 text-stone-700" : "bg-amber-50 text-amber-800"}`}>
+                  Casa del Reino: {nombreCasa(persona.casa_reino_id)}
+                </span>
+                {persona.numero_invalido ? (
+                  <span className="max-w-full break-words rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
+                    Celular inválido
+                  </span>
+                ) : null}
+                {persona.caso_especial ? (
+                  <span className="max-w-full break-words rounded-full bg-orange-100 px-3 py-1.5 text-xs font-semibold text-orange-900">
+                    Caso especial
+                  </span>
+                ) : null}
+              </div>
             </div>
             {persona.liberada_at ? (
               <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                 Liberada: {persona.motivo_liberacion || "Motivo no registrado"}
               </p>
             ) : null}
-            {persona.numero_invalido ? (
-              <p className="mt-2 text-xs font-medium text-red-700">
-                Celular marcado como inválido
-              </p>
-            ) : null}
-            <div className="mt-4 flex flex-col gap-2 border-t border-stone-100 pt-4 sm:flex-row">
+            <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
               {!persona.liberada_at ? (
                 <button
                   type="button"
@@ -816,14 +890,14 @@ export function PersonasDelegacion({
                     botonAsignacionRef.current = event.currentTarget
                     setPersonaActiva(persona)
                   }}
-                  className="min-h-11 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700"
+                  className="min-h-11 max-w-full rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700"
                 >
                   Asignar
                 </button>
               ) : null}
               <Link
                 href={`/personas/${persona.id}`}
-                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700"
+                className="inline-flex min-h-11 max-w-full items-center justify-center rounded-xl bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700"
               >
                 Abrir ficha
               </Link>
@@ -866,6 +940,9 @@ export function PersonasDelegacion({
               </button>
             ))}
           </div>
+          <p className="mt-3 text-xs text-stone-500">
+            {personasEnFiltroDia} de {personas.length} personas en el filtro seleccionado.
+          </p>
         </div>
       ) : null}
 
@@ -900,7 +977,7 @@ export function PersonasDelegacion({
                     {todoSeleccionado ? "Quitar selección del grupo" : "Seleccionar todo el grupo"}
                   </button>
                 </div>
-                <div className="grid gap-3 lg:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {grupo.personas.map((persona) => renderCard(persona))}
                 </div>
               </section>
@@ -913,7 +990,7 @@ export function PersonasDelegacion({
           ) : null}
         </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {personas.map((persona) => renderCard(persona))}
         </div>
       )}

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { getCurrentUserProfile } from "@/lib/auth/get-user"
+import { getSupabaseAdminClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
 import { fechaClaveBogota } from "@/lib/utils/agrupar-por-dia"
 import {
@@ -23,6 +24,9 @@ type ReporteCuidadoInput = {
   asistioCasaReino: boolean
   resumenSemana: string
   situacionEspecial: string
+  casoEspecial: boolean
+  casoEspecialMotivo: string
+  casoEspecialNecesita: "lider" | "ayuda_pastoral" | null
   fechaInicioRutaCrecimiento: string
 }
 
@@ -144,7 +148,7 @@ async function getReporteAbierto(reportId: string) {
   const { data, error } = await supabase
     .from("reportes_cuidado_pastoral")
     .select(
-      "id, persona_id, casa_reino_id, semana_inicio, estado, cerrado_at, cierre_automatico, logros, asistio_domingo, asistio_jueves_especial, asistio_casa_reino, resumen_semana, situacion_especial, fecha_inicio_ruta_crecimiento, created_by, created_at"
+      "id, persona_id, casa_reino_id, semana_inicio, estado, cerrado_at, cierre_automatico, logros, asistio_domingo, asistio_jueves_especial, asistio_casa_reino, resumen_semana, situacion_especial, caso_especial, caso_especial_motivo, caso_especial_necesita, fecha_inicio_ruta_crecimiento, created_by, created_at"
     )
     .eq("id", reportId)
     .maybeSingle()
@@ -396,7 +400,9 @@ export async function guardarReporteCuidadoPastoralAction(
     !Array.isArray(input.logros) ||
     typeof input.asistioDomingo !== "boolean" ||
     typeof input.asistioJuevesEspecial !== "boolean" ||
-    typeof input.asistioCasaReino !== "boolean"
+    typeof input.asistioCasaReino !== "boolean" ||
+    typeof input.casoEspecial !== "boolean" ||
+    typeof input.casoEspecialMotivo !== "string"
   ) {
     throw new Error("Completa los datos del reporte semanal.")
   }
@@ -415,10 +421,30 @@ export async function guardarReporteCuidadoPastoralAction(
   const resumenSemana = String(input.resumenSemana ?? "").trim()
   const situacionEspecial = String(input.situacionEspecial ?? "").trim()
   const fechaRuta = String(input.fechaInicioRutaCrecimiento ?? "").trim()
+  const casoEspecialMotivo = String(input.casoEspecialMotivo ?? "").trim()
+  const casoEspecialNecesita = input.casoEspecialNecesita
+
+  if (
+    casoEspecialNecesita !== null &&
+    casoEspecialNecesita !== "lider" &&
+    casoEspecialNecesita !== "ayuda_pastoral"
+  ) {
+    throw new Error("Selecciona qué necesita la persona.")
+  }
+  if (
+    input.casoEspecial &&
+    (casoEspecialMotivo.replace(/\s/g, "").length < 5 ||
+      !casoEspecialNecesita)
+  ) {
+    throw new Error(
+      "Para marcar un caso especial, registra un motivo de al menos 5 caracteres sin espacios y selecciona qué necesita."
+    )
+  }
 
   if (
     resumenSemana.length > 5000 ||
     situacionEspecial.length > 3000 ||
+    casoEspecialMotivo.length > 3000 ||
     (fechaRuta && !isDateOnly(fechaRuta))
   ) {
     throw new Error("El resumen, la situación especial o la fecha no son válidos.")
@@ -433,6 +459,13 @@ export async function guardarReporteCuidadoPastoralAction(
       asistio_casa_reino: input.asistioCasaReino,
       resumen_semana: resumenSemana || null,
       situacion_especial: situacionEspecial || null,
+      caso_especial: input.casoEspecial,
+      caso_especial_motivo: input.casoEspecial
+        ? casoEspecialMotivo
+        : null,
+      caso_especial_necesita: input.casoEspecial
+        ? casoEspecialNecesita
+        : null,
       fecha_inicio_ruta_crecimiento: fechaRuta || null,
     })
     .eq("id", reporte.id)
@@ -448,7 +481,91 @@ export async function guardarReporteCuidadoPastoralAction(
     throw new Error("El reporte ya está cerrado y no se puede modificar.")
   }
 
+  if (input.casoEspecial) {
+    await notificarCasoEspecial(
+      reporte.id,
+      reporte.persona_id,
+      casoEspecialMotivo,
+      casoEspecialNecesita
+    )
+  }
+
   revalidatePath(`/personas/${reporte.persona_id}`)
+  revalidatePath("/admin/personas")
+}
+
+async function notificarCasoEspecial(
+  reporteId: string,
+  personaId: string,
+  motivo: string,
+  necesita: "lider" | "ayuda_pastoral" | null
+) {
+  if (!necesita) {
+    throw new Error("Selecciona qué necesita la persona.")
+  }
+
+  const supabaseAdmin = getSupabaseAdminClient()
+  const [personaResult, adminsResult] = await Promise.all([
+    supabaseAdmin
+      .from("personas")
+      .select("nombre_completo")
+      .eq("id", personaId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("usuarios")
+      .select("id")
+      .or("rol.eq.admin,roles.cs.{admin}"),
+  ])
+
+  if (personaResult.error) {
+    console.error("Error consultando persona para caso especial:", personaResult.error)
+    throw new Error("No se pudo notificar el caso especial.")
+  }
+  if (adminsResult.error) {
+    console.error("Error consultando administradores para caso especial:", adminsResult.error)
+    throw new Error("No se pudo notificar el caso especial.")
+  }
+  if (!personaResult.data) {
+    throw new Error("No se encontró la persona del caso especial.")
+  }
+
+  const tipo = "caso_especial_cuidado_pastoral"
+  const href = `/personas/${personaId}?reporte=${reporteId}#cuidado-pastoral`
+  const necesitaLabel = necesita === "lider" ? "líder" : "ayuda pastoral"
+  const mensaje = `Caso especial: ${personaResult.data.nombre_completo}. Necesita: ${necesitaLabel}. Motivo: ${motivo.replace(/\s+/g, " ")}`
+
+  for (const administrador of adminsResult.data ?? []) {
+    const { data: existente, error: consultaError } = await supabaseAdmin
+      .from("notificaciones")
+      .select("id")
+      .eq("usuario_id", administrador.id)
+      .eq("tipo", tipo)
+      .eq("href", href)
+      .limit(1)
+      .maybeSingle()
+
+    if (consultaError) {
+      console.error("Error verificando notificación de caso especial:", consultaError)
+      throw new Error("No se pudo verificar la notificación del caso especial.")
+    }
+    if (existente) continue
+
+    const { error: notificacionError } = await supabaseAdmin
+      .from("notificaciones")
+      .insert({
+        usuario_id: administrador.id,
+        tipo,
+        titulo: "Caso especial",
+        mensaje,
+        href,
+        persona_id: personaId,
+      })
+
+    if (notificacionError && notificacionError.code !== "23505") {
+      console.error("Error creando notificación de caso especial:", notificacionError)
+      throw new Error("No se pudo notificar el caso especial.")
+    }
+  }
 }
 
 export async function cerrarReporteCuidadoPastoralAction(reportId: string) {

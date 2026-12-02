@@ -222,7 +222,7 @@ export async function getReportesCuidadoPastoral(
   const { data, error } = await supabase
     .from("reportes_cuidado_pastoral")
     .select(
-      "id, persona_id, casa_reino_id, semana_inicio, estado, cerrado_at, cierre_automatico, logros, asistio_domingo, asistio_jueves_especial, asistio_casa_reino, resumen_semana, situacion_especial, fecha_inicio_ruta_crecimiento, created_by, created_at"
+      "id, persona_id, casa_reino_id, semana_inicio, estado, cerrado_at, cierre_automatico, logros, asistio_domingo, asistio_jueves_especial, asistio_casa_reino, resumen_semana, situacion_especial, caso_especial, caso_especial_motivo, caso_especial_necesita, fecha_inicio_ruta_crecimiento, created_by, created_at"
     )
     .eq("persona_id", personaId)
     .order("semana_inicio", { ascending: false })

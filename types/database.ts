@@ -150,6 +150,9 @@ export type ReporteCuidadoPastoral = {
   asistio_casa_reino: boolean
   resumen_semana: string | null
   situacion_especial: string | null
+  caso_especial: boolean
+  caso_especial_motivo: string | null
+  caso_especial_necesita: "lider" | "ayuda_pastoral" | null
   fecha_inicio_ruta_crecimiento: string | null
   created_by: string | null
   created_at: string

@@ -38,7 +38,7 @@ body {
 }
 
 /* Formularios legibles en toda la app */
-input,
+input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
   width: 100%;
@@ -48,7 +48,7 @@ textarea {
   border-radius: 1rem;
 }
 
-input::placeholder,
+input:not([type="checkbox"]):not([type="radio"])::placeholder,
 textarea::placeholder {
   color: var(--input-placeholder);
 }
@@ -64,7 +64,7 @@ select option {
   background-color: #ffffff;
 }
 
-input:focus,
+input:not([type="checkbox"]):not([type="radio"]):focus,
 select:focus,
 textarea:focus {
   outline: none;
@@ -72,7 +72,7 @@ textarea:focus {
   box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.15);
 }
 
-input:disabled,
+input:not([type="checkbox"]):not([type="radio"]):disabled,
 select:disabled,
 textarea:disabled {
   color: #a8a29e;

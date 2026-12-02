@@ -12,6 +12,7 @@ export type Notificacion = {
     | "sin_gestion"
     | "persona_sin_asignar"
     | "actividad_casa"
+    | "caso_especial_cuidado_pastoral"
   titulo: string
   mensaje: string
   href: string

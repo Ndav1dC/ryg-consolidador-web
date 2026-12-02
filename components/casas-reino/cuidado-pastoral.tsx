@@ -62,6 +62,15 @@ export function CuidadoPastoral({ reportes, puedeEditar }: Props) {
   const [situacion, setSituacion] = useState(
     reporteActual?.situacion_especial ?? ""
   )
+  const [casoEspecial, setCasoEspecial] = useState(
+    reporteActual?.caso_especial ?? false
+  )
+  const [casoEspecialMotivo, setCasoEspecialMotivo] = useState(
+    reporteActual?.caso_especial_motivo ?? ""
+  )
+  const [casoEspecialNecesita, setCasoEspecialNecesita] = useState<
+    "lider" | "ayuda_pastoral" | null
+  >(reporteActual?.caso_especial_necesita ?? null)
   const [fechaRuta, setFechaRuta] = useState(
     reporteActual?.fecha_inicio_ruta_crecimiento ?? ""
   )
@@ -76,12 +85,25 @@ export function CuidadoPastoral({ reportes, puedeEditar }: Props) {
       asistioCasa !== reporteActual.asistio_casa_reino ||
       resumen !== (reporteActual.resumen_semana ?? "") ||
       situacion !== (reporteActual.situacion_especial ?? "") ||
+      casoEspecial !== reporteActual.caso_especial ||
+      casoEspecialMotivo !== (reporteActual.caso_especial_motivo ?? "") ||
+      casoEspecialNecesita !== reporteActual.caso_especial_necesita ||
       fechaRuta !== (reporteActual.fecha_inicio_ruta_crecimiento ?? ""))
 
   function guardar() {
     if (!reporteActual) return
     setError("")
     setMensaje("")
+    if (
+      casoEspecial &&
+      (casoEspecialMotivo.replace(/\s/g, "").length < 5 ||
+        !casoEspecialNecesita)
+    ) {
+      setError(
+        "Para marcar un caso especial, registra un motivo de al menos 5 caracteres sin espacios y selecciona qué necesita."
+      )
+      return
+    }
     startTransition(async () => {
       try {
         await guardarReporteCuidadoPastoralAction(reporteActual.id, {
@@ -91,6 +113,9 @@ export function CuidadoPastoral({ reportes, puedeEditar }: Props) {
           asistioCasaReino: asistioCasa,
           resumenSemana: resumen,
           situacionEspecial: situacion,
+          casoEspecial,
+          casoEspecialMotivo,
+          casoEspecialNecesita,
           fechaInicioRutaCrecimiento: fechaRuta,
         })
         setMensaje("Reporte semanal guardado.")
@@ -139,9 +164,16 @@ export function CuidadoPastoral({ reportes, puedeEditar }: Props) {
           </h3>
         </div>
         {reporteActual ? (
-          <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-            Semana del {fechaLegible(reporteActual.semana_inicio)} · Abierto
-          </span>
+          <div className="flex flex-wrap gap-2">
+            {reporteActual.caso_especial ? (
+              <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-900">
+                Caso especial
+              </span>
+            ) : null}
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+              Semana del {fechaLegible(reporteActual.semana_inicio)} · Abierto
+            </span>
+          </div>
         ) : null}
       </div>
 
@@ -181,6 +213,65 @@ export function CuidadoPastoral({ reportes, puedeEditar }: Props) {
             value={situacion}
             onChange={puedeEditar ? setSituacion : undefined}
           />
+
+          <div className="space-y-3 rounded-2xl border border-orange-200 bg-orange-50/60 p-4">
+            <Asistencia
+              label="Caso especial"
+              checked={casoEspecial}
+              onChange={
+                puedeEditar
+                  ? (checked) => {
+                      setCasoEspecial(checked)
+                      if (!checked) {
+                        setCasoEspecialMotivo("")
+                        setCasoEspecialNecesita(null)
+                      }
+                    }
+                  : undefined
+              }
+            />
+            {casoEspecial ? (
+              <>
+                <label className="block text-sm font-medium text-stone-800">
+                  Motivo del caso especial (mínimo 5 caracteres, sin contar espacios)
+                  <textarea
+                    value={casoEspecialMotivo}
+                    readOnly={!puedeEditar}
+                    required={casoEspecial}
+                    onChange={(event) =>
+                      setCasoEspecialMotivo(event.target.value)
+                    }
+                    maxLength={3000}
+                    rows={3}
+                    className="mt-1.5 min-h-24 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-normal text-stone-800 read-only:bg-stone-50"
+                  />
+                </label>
+                <label className="block text-sm font-medium text-stone-800">
+                  Qué necesita
+                  <select
+                    value={casoEspecialNecesita ?? ""}
+                    disabled={!puedeEditar}
+                    required={casoEspecial}
+                    onChange={(event) =>
+                      setCasoEspecialNecesita(
+                        event.target.value === "lider" ||
+                          event.target.value === "ayuda_pastoral"
+                          ? event.target.value
+                          : null
+                      )
+                    }
+                    className="mt-1.5 min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-normal text-stone-800 disabled:bg-stone-50"
+                  >
+                    <option value="">Selecciona una opción</option>
+                    <option value="lider">Necesita un líder</option>
+                    <option value="ayuda_pastoral">
+                      Necesita ayuda pastoral
+                    </option>
+                  </select>
+                </label>
+              </>
+            ) : null}
+          </div>
 
           <label className="block text-sm font-medium text-stone-800">
             Fecha de inicio de ruta de crecimiento
@@ -257,12 +348,29 @@ export function CuidadoPastoral({ reportes, puedeEditar }: Props) {
                   <p className="text-sm font-semibold text-stone-900">
                     Semana del {fechaLegible(reporte.semana_inicio)}
                   </p>
-                  <span className="text-xs text-stone-500">
-                    {reporte.cierre_automatico
-                      ? "Cierre automático"
-                      : "Cierre manual"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {reporte.caso_especial ? (
+                      <span className="rounded-full bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-900">
+                        Caso especial
+                      </span>
+                    ) : null}
+                    <span className="text-xs text-stone-500">
+                      {reporte.cierre_automatico
+                        ? "Cierre automático"
+                        : "Cierre manual"}
+                    </span>
+                  </div>
                 </div>
+                {reporte.caso_especial ? (
+                  <p className="mt-2 whitespace-pre-wrap text-sm text-orange-900">
+                    {reporte.caso_especial_necesita === "lider"
+                      ? "Necesita un líder"
+                      : "Necesita ayuda pastoral"}
+                    {reporte.caso_especial_motivo
+                      ? `: ${reporte.caso_especial_motivo}`
+                      : ""}
+                  </p>
+                ) : null}
                 <p className="mt-2 text-sm text-stone-700">
                   Asistencia: domingo {reporte.asistio_domingo ? "sí" : "no"} ·
                   jueves especial {reporte.asistio_jueves_especial ? "sí" : "no"} ·

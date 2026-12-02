@@ -38,6 +38,7 @@ const filtrosRapidos = [
   { label: "Pendientes", estado: "pendiente", asignacion: "" },
   { label: "Consolidadas", estado: "consolidado", asignacion: "" },
   { label: "Sin asignar", estado: "", asignacion: "sin-asignar" },
+  { label: "Casos especiales", estado: "", asignacion: "casos-especiales" },
   { label: "Liberadas", estado: "", asignacion: "liberadas" },
 ]
 
@@ -90,6 +91,7 @@ export default async function AdminPersonasPage({
     afirmadoresResult,
     casasResult,
     asignacionesResult,
+    casosEspecialesResult,
   ] =
     await Promise.all([
       getTodasLasPersonasAdmin(filtroDatos),
@@ -106,6 +108,10 @@ export default async function AdminPersonasPage({
         .from("personas")
         .select("asignado_a_id, casa_reino_id")
         .is("liberada_at", null),
+      supabase
+        .from("reportes_cuidado_pastoral")
+        .select("persona_id")
+        .eq("caso_especial", true),
     ])
 
   if (afirmadoresResult.error) {
@@ -124,6 +130,10 @@ export default async function AdminPersonasPage({
   if (asignacionesResult.error) {
     console.error("Error cargando conteos de asignaciones:", asignacionesResult.error)
     throw new Error("No se pudieron cargar los conteos de asignaciones.")
+  }
+  if (casosEspecialesResult.error) {
+    console.error("Error cargando casos especiales:", casosEspecialesResult.error)
+    throw new Error("No se pudieron cargar los casos especiales.")
   }
 
   const liderIds = [
@@ -180,8 +190,11 @@ export default async function AdminPersonasPage({
       : null,
     personas_asignadas: asignacionesCasa.get(casa.id) ?? 0,
   }))
+  const personasConCasoEspecial = new Set(
+    (casosEspecialesResult.data ?? []).map((reporte) => reporte.persona_id)
+  )
   const textoBusqueda = buscar?.toLocaleLowerCase("es-CO") || ""
-  const personas = todasLasPersonas.filter((persona) => {
+  const personasFiltradas = todasLasPersonas.filter((persona) => {
     const coincideBusqueda =
       !textoBusqueda ||
       persona.nombre_completo
@@ -203,6 +216,8 @@ export default async function AdminPersonasPage({
         (!persona.asignado_a_id || !persona.casa_reino_id)) ||
       (asignacion === "numeros-invalidos" &&
         persona.numero_invalido === true) ||
+      (asignacion === "casos-especiales" &&
+        personasConCasoEspecial.has(persona.id)) ||
       (asignacion === "liberadas" && Boolean(persona.liberada_at))
 
     return (
@@ -212,6 +227,10 @@ export default async function AdminPersonasPage({
       coincideAsignacion
     )
   })
+  const personas = personasFiltradas.map((persona) => ({
+    ...persona,
+    caso_especial: personasConCasoEspecial.has(persona.id),
+  }))
   const hayFiltros = Boolean(buscar || estado || etapa || asignacion)
 
   return (
@@ -317,6 +336,7 @@ export default async function AdminPersonasPage({
                   <option value="asignadas">Con afirmador</option>
                   <option value="sin-asignar">Sin asignar</option>
                   <option value="numeros-invalidos">Números inválidos</option>
+                  <option value="casos-especiales">Casos especiales</option>
                   <option value="liberadas">Liberadas</option>
                 </select>
               </div>
@@ -374,6 +394,8 @@ export default async function AdminPersonasPage({
               >
                 {asignacion === "sin-asignar"
                   ? "Cola sin asignar"
+                  : asignacion === "casos-especiales"
+                    ? "Casos especiales"
                   : asignacion === "liberadas"
                     ? "Personas liberadas"
                     : "Resultados"}

@@ -1,6 +1,11 @@
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { Topbar } from "@/components/dashboard/topbar"
+import {
+  AsignarPersonaDesdeFicha,
+  type Afirmador,
+  type CasaReino,
+} from "@/components/admin/personas-delegacion"
 import { PersonDetailHeader } from "@/components/personas/person-detail-header"
 import { LlamadasAfirmacionCard } from "@/components/personas/llamadas-afirmacion-card"
 import { ProcesoAfirmador } from "@/components/personas/proceso-afirmador"
@@ -26,6 +31,7 @@ import {
   getActiveRole,
   getCurrentUserProfile,
 } from "@/lib/auth/get-user"
+import { createClient } from "@/lib/supabase/server"
 
 type Props = {
   params: Promise<{
@@ -65,6 +71,97 @@ const ETAPAS: Record<
     titulo: "Ministerio",
     descripcion: "Registrar el ministerio y finalizar el proceso.",
   },
+}
+
+async function getOpcionesAsignacionAdmin(): Promise<{
+  afirmadores: Afirmador[]
+  casas: CasaReino[]
+}> {
+  const supabase = await createClient()
+  const [afirmadoresResult, casasResult, asignacionesResult] =
+    await Promise.all([
+      supabase
+        .from("usuarios")
+        .select("id, nombre")
+        .contains("roles", ["afirmador"])
+        .order("nombre", { ascending: true }),
+      supabase
+        .from("casas_reino")
+        .select("id, nombre, lider_responsable_id")
+        .order("nombre", { ascending: true }),
+      supabase
+        .from("personas")
+        .select("asignado_a_id, casa_reino_id")
+        .is("liberada_at", null),
+    ])
+
+  if (afirmadoresResult.error) {
+    console.error("Error cargando afirmadores para asignación:", afirmadoresResult.error)
+    throw new Error("No se pudieron cargar los afirmadores.")
+  }
+  if (casasResult.error) {
+    console.error("Error cargando Casas del Reino:", casasResult.error)
+    throw new Error("No se pudieron cargar las Casas del Reino.")
+  }
+  if (asignacionesResult.error) {
+    console.error("Error cargando conteos de asignaciones:", asignacionesResult.error)
+    throw new Error("No se pudieron cargar los conteos de asignaciones.")
+  }
+
+  const liderIds = [
+    ...new Set(
+      (casasResult.data ?? [])
+        .map((casa) => casa.lider_responsable_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
+  const lideresPorId = new Map<string, string>()
+  if (liderIds.length > 0) {
+    const lideresResult = await supabase
+      .from("usuarios")
+      .select("id, nombre")
+      .in("id", liderIds)
+
+    if (lideresResult.error) {
+      console.error("Error cargando líderes de Casa del Reino:", lideresResult.error)
+      throw new Error("No se pudieron cargar los líderes de las casas.")
+    }
+
+    for (const lider of lideresResult.data ?? []) {
+      lideresPorId.set(lider.id, lider.nombre || "Sin nombre")
+    }
+  }
+
+  const asignacionesAfirmador = new Map<string, number>()
+  const asignacionesCasa = new Map<string, number>()
+  for (const asignacion of asignacionesResult.data ?? []) {
+    if (asignacion.asignado_a_id) {
+      asignacionesAfirmador.set(
+        asignacion.asignado_a_id,
+        (asignacionesAfirmador.get(asignacion.asignado_a_id) ?? 0) + 1
+      )
+    }
+    if (asignacion.casa_reino_id) {
+      asignacionesCasa.set(
+        asignacion.casa_reino_id,
+        (asignacionesCasa.get(asignacion.casa_reino_id) ?? 0) + 1
+      )
+    }
+  }
+
+  return {
+    afirmadores: (afirmadoresResult.data ?? []).map((afirmador) => ({
+      ...afirmador,
+      personas_asignadas: asignacionesAfirmador.get(afirmador.id) ?? 0,
+    })),
+    casas: (casasResult.data ?? []).map((casa) => ({
+      ...casa,
+      lider_nombre: casa.lider_responsable_id
+        ? lideresPorId.get(casa.lider_responsable_id) ?? null
+        : null,
+      personas_asignadas: asignacionesCasa.get(casa.id) ?? 0,
+    })),
+  }
 }
 
 function formatDate(value?: string | null) {
@@ -118,8 +215,13 @@ export default async function PersonaDetailPage({ params }: Props) {
 
   const esLiderCasa = rolActivo === "lider_casa_reino"
   const esAfirmador = rolActivo === "afirmador"
+  const esAdmin = rolActivo === "admin"
   const etapaRegistrada = Number(persona.etapa_actual) || 1
   const etapaAfirmador = normalizarEtapaAfirmador(persona.etapa_actual)
+  const opcionesAsignacion =
+    esAdmin && etapaAfirmador === 3
+      ? await getOpcionesAsignacionAdmin()
+      : { afirmadores: [], casas: [] }
   const [logros, escuelas] = await Promise.all([
     etapaAfirmador === 3
       ? getLogrosDePersona(persona.id)
@@ -204,11 +306,15 @@ export default async function PersonaDetailPage({ params }: Props) {
 
   const tituloProceso = esLiderCasa
     ? "Proceso del Líder de Casa del Reino"
-    : "Proceso del afirmador"
+    : esAdmin
+      ? "Administración de la persona"
+      : "Proceso del afirmador"
 
   const textoBoton = visitaPendiente
     ? "Confirmar visita"
-    : `Registrar Etapa ${etapaActual}`
+    : esAdmin && etapaActual === 3
+      ? "Asignar Casa del Reino"
+      : `Registrar Etapa ${etapaActual}`
 
   const observaciones = seguimientos.filter((seguimiento) =>
     seguimiento.observaciones?.trim()
@@ -469,12 +575,20 @@ export default async function PersonaDetailPage({ params }: Props) {
                     : "El proceso continúa con el siguiente equipo."}
                 </div>
               ) : (
-                <Link
-                  href={`/seguimientos/nuevo?personaId=${persona.id}&paso=${etapaActual}`}
-                  className="inline-flex shrink-0 items-center justify-center rounded-2xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700"
-                >
-                  {textoBoton}
-                </Link>
+                esAdmin && etapaActual === 3 ? (
+                  <AsignarPersonaDesdeFicha
+                    persona={persona}
+                    afirmadores={opcionesAsignacion.afirmadores}
+                    casas={opcionesAsignacion.casas}
+                  />
+                ) : (
+                  <Link
+                    href={`/seguimientos/nuevo?personaId=${persona.id}&paso=${etapaActual}`}
+                    className="inline-flex shrink-0 items-center justify-center rounded-2xl bg-amber-600 px-5 py-3 font-semibold text-white transition hover:bg-amber-700"
+                  >
+                    {textoBoton}
+                  </Link>
+                )
               )}
             </div>
           </section>
@@ -601,13 +715,17 @@ export default async function PersonaDetailPage({ params }: Props) {
             <section className="space-y-6">
               <section className="rounded-3xl border border-emerald-100 bg-emerald-50 p-5">
                 <p className="text-sm font-semibold text-emerald-800">
-                  Sigue las etapas asignadas a tu rol.
+                  {esAdmin
+                    ? "Administración de la persona."
+                    : "Sigue las etapas asignadas a tu rol."}
                 </p>
 
                 <p className="mt-1 text-sm text-emerald-700">
-                  {esLiderCasa
-                    ? "Acompaña a las personas de tu Casa del Reino con cuidado pastoral."
-                    : "Registra el avance de la persona y el ministerio donde sirve."}
+                  {esAdmin
+                    ? "Asigna afirmador y Casa del Reino."
+                    : esLiderCasa
+                      ? "Acompaña a las personas de tu Casa del Reino con cuidado pastoral."
+                      : "Registra el avance de la persona y el ministerio donde sirve."}
                 </p>
               </section>
 
